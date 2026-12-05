@@ -10,6 +10,44 @@
   window.addEventListener('error', function (e) { errs.push(new Date().toISOString() + ' ' + (e.message || e)); });
   window.addEventListener('unhandledrejection', function (e) { errs.push(new Date().toISOString() + ' ' + (e.reason && e.reason.message || e.reason)); });
 
+
+  var IC = {
+    cart: '<circle cx="9" cy="19" r="1.4"/><circle cx="17" cy="19" r="1.4"/><path d="M3 4h2l2.4 10.2a1 1 0 0 0 1 .8h8.2a1 1 0 0 0 1-.8L19 8H6"/>',
+    cup: '<path d="M5 9h11v5a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4V9z"/><path d="M16 10h1.5a2 2 0 0 1 0 4H16"/><path d="M8 3v3M12 3v3"/>',
+    car: '<path d="M5.5 15l1.4-4.4a2 2 0 0 1 1.9-1.4h6.4a2 2 0 0 1 1.9 1.4L18.5 15"/><rect x="3" y="15" width="18" height="4" rx="1.5"/><path d="M7 19v1.5M17 19v1.5"/>',
+    home: '<path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
+    heart: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',
+    film: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9.5h18M3 14.5h18M8 5v14M16 5v14"/>',
+    bag: '<path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>',
+    repeat: '<path d="M17 2l3 3-3 3M20 5H8a4 4 0 0 0-4 4v1M7 22l-3-3 3-3M4 19h12a4 4 0 0 0 4-4v-1"/>',
+    dots: '<circle cx="6" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18" cy="12" r="1.3"/>',
+    cash: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/>',
+    undo: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
+    gift: '<rect x="4" y="10" width="16" height="10" rx="1"/><rect x="3" y="7" width="18" height="3" rx="1"/><path d="M12 7v13M12 7c-2-3-5-3-5-1s3 1 5 1zM12 7c2-3 5-3 5-1s-3 1-5 1z"/>',
+    xfer: '<path d="M7 7h13M16 3l4 4-4 4M17 17H4M8 13l-4 4 4 4"/>',
+    wallet: '<path d="M4 7a2 2 0 0 1 2-2h11v3"/><rect x="4" y="7" width="17" height="12" rx="2"/><circle cx="16.5" cy="13" r="1.2"/>',
+    bank: '<path d="M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>',
+    chart: '<path d="M4 19V5M4 19h16M8 15l3-4 3 2 5-6"/>',
+    shield: '<path d="M12 3l7 3v5c0 5-3.2 8.2-7 10-3.8-1.8-7-5-7-10V6z"/>'
+  };
+  function icon(n, s) { return '<svg viewBox="0 0 24 24" width="' + (s || 20) + '" height="' + (s || 20) + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (IC[n] || IC.dots) + '</svg>'; }
+  var CATCOL = { alim: ['cart', '#2E9E6A'], bar: ['cup', '#E08A2B'], trasp: ['car', '#3F7FBF'], casa: ['home', '#8B6CC9'], salute: ['heart', '#D9577A'], svago: ['film', '#C99A1D'], shop: ['bag', '#C7633F'], abb: ['repeat', '#3B93A5'], altro: ['dots', '#7F8C88'], unrec: ['dots', '#7F8C88'], stip: ['cash', '#12805C'], rimb: ['undo', '#12805C'], reg: ['gift', '#12805C'], altroin: ['cash', '#12805C'] };
+  var PAL = ['#2E9E6A', '#E08A2B', '#3F7FBF', '#8B6CC9', '#D9577A', '#C99A1D', '#C7633F', '#3B93A5'];
+  var ACCLOOK = { cash: ['cash', '#2E9E6A'], bank: ['bank', '#3F7FBF'], invest: ['chart', '#8B6CC9'], pension: ['shield', '#3B93A5'], other: ['wallet', '#7F8C88'] };
+  function catLook(id) {
+    if (CATCOL[id]) return CATCOL[id];
+    var h = 0; String(id).split('').forEach(function (c) { h = (h * 31 + c.charCodeAt(0)) % 997; });
+    return ['dots', PAL[h % PAL.length]];
+  }
+  function look(t) { return t.type === 'xfer' ? ['xfer', '#5B6B8C'] : t.type === 'adj' ? ['chart', '#5B6B8C'] : catLook(t.cat); }
+  function badge(l) { return '<span class="ib" style="--c:' + l[1] + '">' + icon(l[0], 20) + '</span>'; }
+  function last7() {
+    var out = [];
+    for (var i = 6; i >= 0; i--) { var d = P.addDays(today(), -i); out.push({ d: d, v: sumTx(function (t) { return t.type === 'out' && t.d === d; }) }); }
+    return out;
+  }
+  function wd(iso) { var p = iso.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString('it-IT', { weekday: 'narrow' }).toUpperCase(); }
+
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
   function pad(n) { return String(n).padStart(2, '0'); }
   function isoDate(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
@@ -32,12 +70,97 @@
   function moneyInput(c) { return c ? (c / 100).toFixed(2).replace('.', ',') : ''; }
 
   function fresh() {
-    return { v: 1, settings: clone(D.settings), accounts: clone(D.accounts), categories: clone(D.categories), tx: [], learn: {}, imp: [], checks: {}, onboarded: false, lastCash: null };
+    return { v: 1, settings: clone(D.settings), accounts: clone(D.accounts), categories: clone(D.categories), tx: [], learn: {}, imp: [], checks: {}, onboarded: false, lastCash: null, ntfy: null };
   }
   function load() {
     try { var j = localStorage.getItem(KEY); S = j ? JSON.parse(j) : null; } catch (e) { S = null; errs.push('load: ' + e.message); }
     if (!S) S = fresh();
     S.learn = S.learn || {}; S.imp = S.imp || []; S.checks = S.checks || {};
+    initNtfy();
+  }
+  var TOPIC_RE = /^[A-Za-z0-9_-]{8,64}$/;
+  function newTopic() {
+    var a = new Uint8Array(14);
+    try { crypto.getRandomValues(a); } catch (e) { for (var i = 0; i < 14; i++) a[i] = Math.floor(Math.random() * 256); }
+    return 'spese-' + Array.prototype.map.call(a, function (b) { return (b % 36).toString(36); }).join('');
+  }
+  function initNtfy() {
+    S.ntfy = S.ntfy || {};
+    S.ntfy.seen = S.ntfy.seen || []; S.ntfy.sync = S.ntfy.sync || 0; S.ntfy.warn = !!S.ntfy.warn;
+    if (!S.ntfy.topic) {
+      var m = /[?&#]t=([A-Za-z0-9_-]{8,64})/.exec(location.search + location.hash);
+      S.ntfy.topic = m ? m[1] : newTopic();
+      save();
+    }
+    try {
+      if (!navigator.standalone && history.replaceState && location.protocol !== 'file:') {
+        var u = new URL(location.href); u.hash = ''; u.searchParams.set('t', S.ntfy.topic);
+        history.replaceState(null, '', u.pathname + u.search);
+      }
+    } catch (e) {}
+  }
+  function ntfyUrl() { return 'https://ntfy.sh/' + S.ntfy.topic; }
+  function homeLink() { return location.origin + location.pathname + '?t=' + S.ntfy.topic; }
+  function ago(ms) {
+    var m = Math.round((Date.now() - ms) / 60000);
+    if (m < 1) return 'pochi secondi'; if (m < 60) return m + ' min';
+    var h = Math.round(m / 60); if (h < 48) return h + ' h'; return Math.round(h / 24) + ' giorni';
+  }
+  function syncText() {
+    if (!S.ntfy.sync) return 'Non ancora sincronizzata';
+    return 'Ultima sincronizzazione ' + ago(S.ntfy.sync) + ' fa' + (S.ntfy.warn ? ' · potrebbero mancare voci' : '');
+  }
+
+  function parseLine(line) {
+    var d = today(), tm = nowT(), body = line;
+    var m = /^(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2}))?\s*\|\s*(.*)$/.exec(line);
+    if (m) { d = m[1]; tm = m[2] || '12:00'; body = m[3]; }
+    var r = P.parseEntry(body, ctx(d));
+    return { t: addTx(r, 'voce', tm), r: r };
+  }
+  function pull(manual) {
+    if (ui.pulling || !S.ntfy || !S.ntfy.topic) return;
+    ui.pulling = true;
+    var ctl = ('AbortController' in window) ? new AbortController() : null;
+    var to = setTimeout(function () { if (ctl) ctl.abort(); }, 10000);
+    var opt = { cache: 'no-store' }; if (ctl) opt.signal = ctl.signal;
+    fetch(ntfyUrl() + '/json?poll=1&since=all', opt)
+      .then(function (r) { if (!r.ok) throw new Error('ntfy ' + r.status); return r.text(); })
+      .then(function (txt) { clearTimeout(to); ui.pulling = false; ingest(txt, manual); })
+      .catch(function (e) {
+        clearTimeout(to); ui.pulling = false; errs.push('ntfy: ' + (e && e.message || e));
+        if (manual) toast('Casella non raggiungibile, riprova tra poco');
+      });
+  }
+  function ingest(txt, manual) {
+    var now = Date.now(), prev = S.ntfy.sync || 0, msgs = [];
+    String(txt).split('\n').forEach(function (l) {
+      if (!l.trim()) return;
+      try { var m = JSON.parse(l); if (m.event === 'message' && m.message) msgs.push(m); } catch (e) {}
+    });
+    msgs.sort(function (a, b) { return a.time - b.time; });
+    var seenId = {}; S.ntfy.seen.forEach(function (i) { seenId[i] = 1; });
+    var have = {}; S.imp.forEach(function (k) { have[k] = 1; });
+    var cnt = {}, ids = [], rev = 0;
+    msgs.forEach(function (m) {
+      var line = String(m.message).replace(/\r?\n/g, ' ').trim();
+      if (!line) return;
+      var n = (cnt[line] = (cnt[line] || 0) + 1), key = line + '#' + n;
+      if (seenId[m.id]) return;
+      S.ntfy.seen.push(m.id); seenId[m.id] = 1;
+      if (have[key]) return;
+      var res = parseLine(line);
+      S.imp.push(key); have[key] = 1; ids.push(res.t.id); if (res.r.review) rev++;
+    });
+    if (S.ntfy.seen.length > 400) S.ntfy.seen = S.ntfy.seen.slice(-300);
+    S.ntfy.sync = now;
+    if (prev && now - prev > 10 * 3600000) S.ntfy.warn = true;
+    save();
+    if (ids.length) {
+      if (!ui.sheet || ui.sheet.kind === 'ntfy') { ui.sheet = { kind: 'news', ids: ids }; }
+      else toast(ids.length + (ids.length === 1 ? ' nuova voce' : ' nuove voci') + (rev ? ' (' + rev + ' da rivedere)' : ''));
+    } else if (manual) toast('Nessuna voce nuova');
+    render();
   }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { errs.push('save: ' + e.message); toast('Impossibile salvare i dati'); } }
 
@@ -101,7 +224,7 @@
     var title = t.type === 'xfer' ? 'Trasferimento' : t.type === 'adj' ? 'Aggiornamento saldo' : cat(t.cat).name;
     var sub = t.type === 'xfer' ? accName(t.acc) + ' → ' + accName(t.to) : accName(t.acc);
     if (t.note && t.type !== 'adj') sub += ' · ' + t.note;
-    return '<button class="row" data-act="edit" data-id="' + t.id + '"><div class="rl"><div class="rt">' + esc(title) + (t.review ? ' <span class="dot" title="Da rivedere"></span>' : '') + (t.est ? ' <span class="est">circa</span>' : '') + '</div><div class="rs">' + esc(sub) + '</div></div><div class="ra ' + cls + '">' + amt + '</div></button>';
+    return '<button class="row" data-act="edit" data-id="' + t.id + '">' + badge(look(t)) + '<div class="rl"><div class="rt">' + esc(title) + (t.review ? ' <span class="dot" title="Da rivedere"></span>' : '') + (t.est ? ' <span class="est">circa</span>' : '') + '</div><div class="rs">' + esc(sub) + '</div></div><div class="ra ' + cls + '">' + amt + '</div></button>';
   }
 
   function viewOggi() {
@@ -113,13 +236,20 @@
     var rv = reviewList().length;
     var cashAcc = S.accounts.filter(function (a) { return a.type === 'cash'; })[0];
     var needCash = cashAcc && (!S.lastCash || (Date.now() - S.lastCash) > 14 * 86400000) && S.tx.length > 5;
-    var h = '<div class="hero"><div class="lab">Spese di oggi</div><div class="big">' + fmt(spToday) + '</div><div class="sub">Mese: ' + fmt(spMonth) + ' · Entrate: ' + fmt(inMonth) + '</div></div>';
-    h += '<form data-form="quick" class="quick"><input id="qi" name="q" placeholder="Es. caffè 1,50 contanti" autocomplete="off" autocorrect="off" enterkeyhint="send"><button class="btn pri" type="submit">Aggiungi</button></form>';
-    h += '<div class="chips"><button class="chip" data-act="import">Importa voci dettate</button>';
-    if (rv) h += '<button class="chip warn" data-act="goreview">Da rivedere (' + rv + ')</button>';
-    if (needCash) h += '<button class="chip" data-act="cashcheck">Controllo contanti</button>';
-    h += '</div>';
-    if (!S.tx.length) h += '<p class="empty">Nessun movimento. Scrivi qui sopra o usa il comando Spese: ogni voce dettata si importa con il pulsante.</p>';
+    var days = last7(), mx = Math.max.apply(null, days.map(function (x) { return x.v; }).concat([1]));
+    var bars = days.map(function (x, i) { return '<div class="bar' + (i === 6 ? ' now' : '') + '"><i style="height:' + Math.max(4, Math.round(x.v / mx * 46)) + 'px"></i><span>' + wd(x.d) + '</span></div>'; }).join('');
+    var dl = new Date().toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
+    dl = dl.charAt(0).toUpperCase() + dl.slice(1);
+    var h = '<div class="date">' + esc(dl) + '</div>';
+    h += '<section class="hero"><div class="hero-top"><div><div class="lab">Spese di oggi</div><div class="big">' + fmt(spToday) + '</div></div><div class="bars" aria-label="Spese degli ultimi 7 giorni">' + bars + '</div></div>';
+    h += '<div class="hero-sub"><div><span>Questo mese</span><b>' + fmt(-spMonth) + '</b></div><div><span>Entrate</span><b>' + fmt(inMonth, true) + '</b></div></div></section>';
+    h += '<form data-form="quick" class="quick"><input id="qi" name="q" placeholder="Es. caffè 1,50 contanti" autocomplete="off" autocorrect="off" enterkeyhint="send"><button class="send" type="submit" aria-label="Aggiungi"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></form>';
+    var chips = '<button class="chip' + (S.ntfy.warn ? ' warn' : '') + '" data-act="' + (S.ntfy.warn ? 'import' : 'pullnow') + '">' + (S.ntfy.warn ? 'Potrebbero mancare voci · importa dal file' : (ui.pulling ? 'Controllo voci…' : 'Controlla voci dettate')) + '</button>';
+    if (rv) chips += '<button class="chip warn" data-act="goreview">Da rivedere · ' + rv + '</button>';
+    if (needCash) chips += '<button class="chip" data-act="cashcheck">Controllo contanti</button>';
+    h += '<div class="chips">' + chips + '</div>';
+    h += '<div class="sh">Oggi</div>';
+    if (!S.tx.length) h += '<p class="empty">Nessun movimento. Scrivi qui sopra o usa il comando Spese.</p>';
     else if (!list.length) h += '<p class="empty">Oggi non hai ancora registrato nulla.</p>';
     else h += '<div class="list">' + list.map(txRow).join('') + '</div>';
     return h;
@@ -139,28 +269,40 @@
     var sp = list.reduce(function (s, t) { return t.type === 'out' ? s + t.c : s; }, 0);
     var inc = list.reduce(function (s, t) { return t.type === 'in' ? s + t.c : s; }, 0);
     var h = '<div class="mnav"><button class="icon" data-act="mprev" aria-label="Mese precedente">‹</button><div class="mt">' + esc(monthLabel(ui.month)) + '</div><button class="icon" data-act="mnext" aria-label="Mese successivo">›</button></div>';
-    h += '<div class="two"><div class="mini"><div class="lab">Spese</div><div class="mv neg">' + fmt(-sp) + '</div></div><div class="mini"><div class="lab">Entrate</div><div class="mv pos">' + fmt(inc) + '</div></div></div>';
-    h += '<input class="search" data-input="search" placeholder="Cerca" value="' + esc(ui.q) + '">';
+    h += '<div class="two"><div class="mini"><div class="lab">Spese</div><div class="mv neg">' + fmt(-sp) + '</div></div><div class="mini"><div class="lab">Entrate</div><div class="mv pos">' + fmt(inc, true) + '</div></div></div>';
+    var by = {};
+    list.forEach(function (t) { if (t.type === 'out') by[t.cat] = (by[t.cat] || 0) + t.c; });
+    var rows = Object.keys(by).map(function (k) { return [k, by[k]]; }).sort(function (a, b) { return b[1] - a[1]; }).slice(0, 6);
+    if (rows.length && !q) {
+      h += '<div class="sh">Dove vanno i soldi</div><div class="card cats">' + rows.map(function (r) {
+        var l = catLook(r[0]), w = Math.round(r[1] / rows[0][1] * 100), pc = sp ? Math.round(r[1] / sp * 100) : 0;
+        return '<div class="cb"><div class="cbt"><span>' + esc(cat(r[0]).name) + '</span><span>' + fmt(r[1]) + ' <em>' + pc + '%</em></span></div><div class="cbb"><i style="width:' + w + '%;background:' + l[1] + '"></i></div></div>';
+      }).join('') + '</div>';
+    }
+    h += '<input class="search" data-input="search" placeholder="Cerca nei movimenti" value="' + esc(ui.q) + '">';
     if (!list.length) return h + '<p class="empty">Nessun movimento in questo mese.</p>';
     var cur = '';
     list.forEach(function (t) {
-      if (t.d !== cur) { cur = t.d; h += '<div class="dh">' + esc(dayLabel(cur)) + '</div>'; }
-      h += '<div class="list">' + txRow(t) + '</div>';
+      if (t.d !== cur) { if (cur) h += '</div>'; cur = t.d; h += '<div class="sh">' + esc(dayLabel(cur)) + '</div><div class="list">'; }
+      h += txRow(t);
     });
-    return h;
+    return h + '</div>';
   }
 
   function viewConti() {
-    var b = balances(), total = 0;
-    S.accounts.forEach(function (a) { total += b[a.id] || 0; });
+    var b = balances(), total = 0, liq = 0, inv = 0;
+    S.accounts.forEach(function (a) {
+      var v = b[a.id] || 0; total += v;
+      if (a.type === 'invest' || a.type === 'pension') inv += v; else liq += v;
+    });
     var groups = [['Liquidità', ['cash', 'bank', 'other']], ['Investimenti e fondi', ['invest', 'pension']]];
-    var h = '<div class="hero"><div class="lab">Patrimonio totale</div><div class="big">' + fmt(total) + '</div></div>';
+    var h = '<div class="date">I tuoi soldi</div><section class="hero"><div class="lab">Patrimonio totale</div><div class="big">' + fmt(total) + '</div><div class="hero-sub"><div><span>Liquidità</span><b>' + fmt(liq) + '</b></div><div><span>Investimenti e fondi</span><b>' + fmt(inv) + '</b></div></div></section>';
     groups.forEach(function (g) {
       var accs = S.accounts.filter(function (a) { return g[1].indexOf(a.type) > -1; });
       if (!accs.length) return;
-      h += '<div class="dh">' + g[0] + '</div><div class="list">';
+      h += '<div class="sh">' + g[0] + '</div><div class="list">';
       accs.forEach(function (a) {
-        h += '<button class="row" data-act="acc" data-id="' + a.id + '"><div class="rl"><div class="rt">' + esc(a.name) + '</div><div class="rs">' + TYPES[a.type] + '</div></div><div class="ra">' + fmt(b[a.id] || 0) + '</div></button>';
+        h += '<button class="row" data-act="acc" data-id="' + a.id + '">' + badge(ACCLOOK[a.type] || ACCLOOK.other) + '<div class="rl"><div class="rt">' + esc(a.name) + '</div><div class="rs">' + TYPES[a.type] + '</div></div><div class="ra">' + fmt(b[a.id] || 0) + '</div></button>';
       });
       h += '</div>';
     });
@@ -199,13 +341,17 @@
     if (ui.sub === 'log') {
       return back() + '<h2>Registro errori</h2><pre class="log">' + esc(errs.length ? errs.join('\n') : 'Nessun errore.') + '</pre><p class="hint">Dati: ' + S.tx.length + ' movimenti · ' + S.accounts.length + ' conti · voci importate: ' + S.imp.length + '</p>';
     }
-    var rv = reviewList().length;
-    return '<h2>Altro</h2><div class="list">' +
-      '<button class="row" data-act="sub" data-id="rivedi"><div class="rl"><div class="rt">Da rivedere</div></div><div class="ra">' + rv + '</div></button>' +
-      '<button class="row" data-act="sub" data-id="cat"><div class="rl"><div class="rt">Categorie</div></div><div class="ra">›</div></button>' +
-      '<button class="row" data-act="sub" data-id="set"><div class="rl"><div class="rt">Impostazioni</div></div><div class="ra">›</div></button>' +
-      '<button class="row" data-act="sub" data-id="guida"><div class="rl"><div class="rt">Guida alla configurazione</div></div><div class="ra">›</div></button>' +
-      '<button class="row" data-act="sub" data-id="log"><div class="rl"><div class="rt">Registro errori</div></div><div class="ra">›</div></button></div>';
+    var rv = reviewList().length, done = ['home', 'cmd', 'casella', 'notif', 'quick'].filter(function (k) { return S.checks[k]; }).length;
+    function arow(act, id, t, sub, right, warn) { return '<button class="row" data-act="' + act + '"' + (id ? ' data-id="' + id + '"' : '') + '><div class="rl"><div class="rt">' + esc(t) + '</div>' + (sub ? '<div class="rs">' + (warn ? '<span class="dot"></span> ' : '') + esc(sub) + '</div>' : '') + '</div><div class="ra">' + (right || '›') + '</div></button>'; }
+    return '<h2>Altro</h2><div class="dh">Inserimento vocale</div><div class="list">' +
+      arow('sub', 'guida', 'Guida alla configurazione', done === 5 ? 'Tutto fatto' : 'Passo ' + (done + 1) + ' di 5') +
+      arow('ntfysheet', '', 'Casella voci', syncText().replace(' · potrebbero mancare voci', ''), '›') +
+      arow('import', '', 'Importa dal file', S.ntfy.warn ? 'Potrebbero mancare voci' : 'Se una voce non è arrivata', 'Importa', S.ntfy.warn) + '</div>' +
+      '<div class="dh">App</div><div class="list">' +
+      arow('sub', 'rivedi', 'Da rivedere', '', String(rv)) +
+      arow('sub', 'cat', 'Categorie', '') +
+      arow('sub', 'set', 'Impostazioni', 'Conto predefinito, prelievi, ora del riepilogo') +
+      arow('sub', 'log', 'Registro errori', '') + '</div>';
   }
   function back() { return '<button class="backb" data-act="sub" data-id="">‹ Indietro</button>'; }
 
@@ -213,21 +359,40 @@
     fmt: 'yyyy-MM-dd HH:mm',
     line: '[Data formattata]|[Testo dettato]'
   };
+  function promptText() {
+    return 'Crea un comando rapido chiamato "Spese" con queste azioni, in ordine:\n' +
+      '1. Detta testo, lingua italiano.\n' +
+      '2. Mostra avviso con titolo "Registro?" e come messaggio il testo dettato. Il pulsante Annulla deve fermare il comando.\n' +
+      '3. Data corrente, poi Formatta data con formato personalizzato ' + COPY.fmt + '.\n' +
+      '4. Testo: la data formattata, il carattere | e il testo dettato.\n' +
+      '5. Aggiungi al file spese.txt nella cartella Comandi, su una nuova riga.\n' +
+      '6. Ottieni contenuto di URL: ' + ntfyUrl() + ' con metodo POST e come corpo il testo del passo 4.\n' +
+      'Non fare altre domande e non mostrare risultati alla fine.';
+  }
   function viewGuida() {
     var time = S.settings.notifTime || '21:00';
-    var steps = [
-      ['home', 'Aggiungi l’app alla Home', 'In Safari apri questa pagina, tocca Condividi e poi “Aggiungi alla schermata Home”. Aprila sempre da quell’icona.'],
-      ['cmd', 'Aggiorna il comando Spese', 'In Comandi apri “Spese”. Dopo “Detta testo” aggiungi “Formatta data” (data corrente, formato personalizzato) con il formato qui sotto. Poi “Testo” con la riga qui sotto. Infine “Aggiungi al file” con quel testo, file spese.txt, “Crea nuova riga” acceso. Elimina l’azione “Ottieni percorso file” se c’è ancora.'],
-      ['imp', 'Importa le voci nell’app', 'Dopo aver dettato, apri l’app e tocca “Importa voci dettate”. Scegli il file spese.txt in iCloud Drive, cartella Comandi. Le voci già importate non si duplicano.'],
-      ['notif', 'Riepilogo serale alle ' + time, 'In Comandi apri Automazione, tocca +, scegli “Ora del giorno” e imposta ' + time + ' ogni giorno, “Esegui subito”. Aggiungi l’azione “Mostra notifica” con il testo: Hai registrato tutto oggi? Manca qualcosa?'],
-      ['quick', 'Accessi rapidi', 'Tasto Azione → Comandi → Spese. Per Siri: “Ehi Siri, esegui Spese”. Nella schermata di blocco puoi aggiungere il comando come pulsante.']
-    ];
-    var h = back() + '<h2>Guida alla configurazione</h2>';
-    steps.forEach(function (s, i) {
-      h += '<label class="step"><input type="checkbox" data-check="' + s[0] + '"' + (S.checks[s[0]] ? ' checked' : '') + '><div><div class="rt">' + (i + 1) + '. ' + esc(s[1]) + '</div><div class="rs wrap">' + esc(s[2]) + '</div>';
-      if (s[0] === 'cmd') h += '<div class="copy"><code>' + esc(COPY.fmt) + '</code><button type="button" class="chip" data-act="copy" data-id="fmt">Copia formato</button></div><div class="copy"><code>' + esc(COPY.line) + '</code></div>';
-      h += '</div></label>';
-    });
+    function step(key, n, title, inner) {
+      return '<div class="step"><input type="checkbox" aria-label="Fatto" data-check="' + key + '"' + (S.checks[key] ? ' checked' : '') + '><div style="min-width:0;flex:1"><div class="rt">' + n + '. ' + esc(title) + '</div>' + inner + '</div></div>';
+    }
+    function p(t) { return '<div class="rs wrap">' + t + '</div>'; }
+    var h = back() + '<h2>Guida alla configurazione</h2><p class="hint">Spunta ogni passo quando è fatto.</p>';
+    h += step('home', 1, 'Aggiungi l’app alla Home', p('In Safari apri questa pagina, tocca Condividi e poi “Aggiungi alla schermata Home”. Aprila sempre da quell’icona.') + '<div class="copy"><code>' + esc(homeLink()) + '</code><button type="button" class="chip" data-act="copytxt" data-id="link">Copia link</button></div>');
+    h += step('cmd', 2, 'Crea il comando Spese',
+      p('Con iOS 27 basta descriverlo: copia il testo, apri Comandi, tocca Nuovo comando e incollalo.') +
+      '<div class="copy"><button type="button" class="chip" data-act="copytxt" data-id="prompt">Copia prompt</button><a class="chip" href="shortcuts://" style="text-decoration:none;color:inherit">Apri Comandi</a></div>' +
+      p('Controlla che le azioni siano: Detta testo · Mostra avviso · Formatta data · Testo · Aggiungi al file · Ottieni contenuto di URL (POST).') +
+      '<details><summary>Se non si apre o hai iOS 26: passi a mano</summary><div class="rs wrap"><ol style="padding-left:18px;margin:8px 0">' +
+      '<li>Comandi → + → apri il comando “Spese” (o creane uno nuovo con quel nome).</li>' +
+      '<li>Detta testo, lingua italiano.</li>' +
+      '<li>Mostra avviso: titolo “Registro?”, messaggio il testo dettato. Lascia Annulla.</li>' +
+      '<li>Formatta data (data corrente), formato personalizzato:</li></ol></div>' +
+      '<div class="copy"><code>' + esc(COPY.fmt) + '</code><button type="button" class="chip" data-act="copytxt" data-id="fmt">Copia</button></div>' +
+      '<div class="rs wrap"><ol start="5" style="padding-left:18px;margin:8px 0"><li>Testo con questa riga, usando le variabili:</li></ol></div>' +
+      '<div class="copy"><code>' + esc(COPY.line) + '</code></div>' +
+      '<div class="rs wrap"><ol start="6" style="padding-left:18px;margin:8px 0"><li>Aggiungi al file: spese.txt, nuova riga.</li><li>Ottieni contenuto di URL: indirizzo della casella, metodo POST, corpo = quel testo.</li></ol></div></details>');
+    h += step('casella', 3, 'Controlla la casella voci', p('È l’indirizzo dove il comando manda le voci. Salvane una copia in Note, ti serve se un giorno reinstalli l’app.') + '<div class="copy"><code>' + esc(ntfyUrl()) + '</code><button type="button" class="chip" data-act="copytxt" data-id="url">Copia</button></div><div class="copy"><button type="button" class="chip" data-act="ntfysheet">Apri casella voci</button></div>');
+    h += step('notif', 4, 'Riepilogo serale alle ' + time, p('In Comandi apri Automazione, tocca +, scegli “Ora del giorno” e imposta ' + esc(time) + ' ogni giorno, “Esegui subito”. Aggiungi l’azione “Mostra notifica” con il testo: Hai registrato tutto oggi? Manca qualcosa?') + '<div class="copy"><button type="button" class="chip" data-act="sub" data-id="set">Cambia orario</button></div>');
+    h += step('quick', 5, 'Accessi rapidi', p('Tasto Azione → Comandi → Spese. Per Siri: “Ehi Siri, esegui Spese”. Nella schermata di blocco puoi aggiungere il comando come pulsante.'));
     return h;
   }
 
@@ -284,6 +449,20 @@
         '<div class="btns"><button class="btn pri" type="submit">Salva</button>' + (s.id && !isFallbackCat(s.id) ? '<button class="btn danger" type="button" data-act="delcat" data-id="' + s.id + '">Elimina</button>' : '') + '</div></form>';
     } else if (s.kind === 'onboard') {
       body = '<h3>Saldi iniziali</h3><p class="hint">Anche approssimativi. Puoi cambiarli quando vuoi.</p><form data-form="onboard">' + S.accounts.map(function (a) { return '<label>' + esc(a.name) + '<input name="o_' + a.id + '" inputmode="decimal" value="' + esc(moneyInput(a.opening)) + '" placeholder="0" autocomplete="off"></label>'; }).join('') + '<div class="btns"><button class="btn pri" type="submit">Salva</button><button class="btn" type="button" data-act="closesheet">Dopo</button></div></form>';
+    } else if (s.kind === 'news') {
+      var nl = s.ids.map(function (i) { return S.tx.filter(function (x) { return x.id === i; })[0]; }).filter(Boolean);
+      var anyRev = nl.some(function (x) { return x.review; });
+      body = '<h3>' + (nl.length === 1 ? '1 nuova voce' : nl.length + ' nuove voci') + '</h3><p class="hint">Già salvate. Toccane una per correggerla o eliminarla.' + (anyRev ? ' Quelle col punto giallo vanno controllate.' : '') + '</p>' +
+        (nl.length ? '<div class="list">' + nl.map(txRow).join('') + '</div>' : '<p class="empty">Tutte eliminate.</p>') +
+        '<div class="btns"><button class="btn pri" data-act="closesheet">Ok</button></div>';
+    } else if (s.kind === 'ntfy') {
+      body = '<h3>Casella voci</h3><p class="hint">Qui arrivano le frasi dettate con il comando Spese. ' + esc(syncText()) + '.</p>' +
+        '<div class="copy"><code>' + esc(ntfyUrl()) + '</code><button type="button" class="chip" data-act="copytxt" data-id="url">Copia</button></div>' +
+        '<div class="btns"><button class="btn pri" data-act="pullnow">' + (ui.pulling ? 'Controllo…' : 'Controlla ora') + '</button></div>' +
+        '<div class="dh">Usa un indirizzo esistente</div><form data-form="topic"><label>Indirizzo o nome<input name="topic" placeholder="https://ntfy.sh/spese-…" autocomplete="off" autocapitalize="off"></label><button class="btn" type="submit">Usa questo</button></form>' +
+        '<div class="dh">Nuovo indirizzo</div><p class="hint">Dopo il cambio devi sostituire l’indirizzo nel comando Spese, altrimenti le voci non arrivano.</p>' +
+        (s.confirm ? '<div class="btns"><button class="btn danger" data-act="regen">Sì, genera nuovo</button><button class="btn" data-act="ntfysheet">No</button></div>' : '<button class="btn" data-act="regenask">Genera un nuovo indirizzo</button>') +
+        '<div class="btns"><button class="btn" data-act="closesheet">Chiudi</button></div>';
     } else if (s.kind === 'reset') {
       body = '<h3>Cancellare tutto?</h3><p class="hint">Conti, movimenti e categorie tornano come all’inizio. Non si può annullare.</p><div class="btns"><button class="btn danger" data-act="reset">Cancella tutto</button><button class="btn" data-act="closesheet">Annulla</button></div>';
     }
@@ -314,13 +493,10 @@
       var n = (seen[line] = (seen[line] || 0) + 1);
       var key = line + '#' + n;
       if (have[key]) return;
-      var d = today(), tm = nowT(), body = line;
-      var m = /^(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2}))?\s*\|\s*(.*)$/.exec(line);
-      if (m) { d = m[1]; tm = m[2] || '12:00'; body = m[3]; }
-      var r = P.parseEntry(body, ctx(d));
-      addTx(r, 'file', tm);
-      S.imp.push(key); added++; if (r.review) rev++;
+      var res = parseLine(line); res.t.src = 'file';
+      S.imp.push(key); added++; if (res.r.review) rev++;
     });
+    S.ntfy.warn = false;
     save();
     toast(added ? 'Importate ' + added + (added === 1 ? ' voce' : ' voci') + (rev ? ' (' + rev + ' da rivedere)' : '') : 'Nessuna voce nuova');
     render();
@@ -367,7 +543,7 @@
     if (act === 'newcat') { ui.sheet = { kind: 'cat', id: null, k: el.getAttribute('data-k') }; renderSheet(); return; }
     if (act === 'onboard') { ui.sheet = { kind: 'onboard' }; renderSheet(); return; }
     if (act === 'resetask') { ui.sheet = { kind: 'reset' }; renderSheet(); return; }
-    if (act === 'reset') { S = fresh(); save(); ui.sheet = null; ui.sub = null; render(); return; }
+    if (act === 'reset') { var keepN = S.ntfy; S = fresh(); S.ntfy = keepN; save(); ui.sheet = null; ui.sub = null; render(); return; }
     if (act === 'confirmall') { S.tx.forEach(function (t) { t.review = false; }); save(); render(); return; }
     if (act === 'deltx') { S.tx = S.tx.filter(function (t) { return t.id !== id; }); save(); closeSheet(); render(); return; }
     if (act === 'delacc') {
@@ -383,7 +559,15 @@
       S.categories[k] = S.categories[k].filter(function (c) { return c.id !== id; });
       save(); closeSheet(); render(); return;
     }
-    if (act === 'copy') { var txt = id === 'fmt' ? COPY.fmt : COPY.line; try { navigator.clipboard.writeText(txt); toast('Copiato'); } catch (x) { toast('Copia non riuscita'); } return; }
+    if (act === 'copytxt') {
+      var txt = id === 'fmt' ? COPY.fmt : id === 'line' ? COPY.line : id === 'url' ? ntfyUrl() : id === 'link' ? homeLink() : promptText();
+      try { navigator.clipboard.writeText(txt).then(function () { toast('Copiato'); }, function () { toast('Copia non riuscita'); }); } catch (x) { toast('Copia non riuscita'); }
+      return;
+    }
+    if (act === 'ntfysheet') { ui.sheet = { kind: 'ntfy' }; renderSheet(); return; }
+    if (act === 'pullnow') { pull(true); renderSheet(); return; }
+    if (act === 'regenask') { ui.sheet = { kind: 'ntfy', confirm: true }; renderSheet(); return; }
+    if (act === 'regen') { S.ntfy.topic = newTopic(); S.ntfy.seen = []; S.ntfy.warn = false; save(); initNtfy(); ui.sheet = { kind: 'ntfy' }; toast('Nuovo indirizzo: aggiorna il comando Spese'); render(); return; }
   });
 
   document.addEventListener('submit', function (e) {
@@ -393,6 +577,12 @@
     if (name === 'quick') { var inp = f.querySelector('input'); var v = inp.value; inp.value = ''; doQuick(v); return; }
     if (name === 'tx') { saveTxForm(f); return; }
     var fd = new FormData(f);
+    if (name === 'topic') {
+      var raw = String(fd.get('topic') || '').trim().replace(/[?#].*$/, '').replace(/\/+$/, '');
+      var nm = raw.split('/').pop();
+      if (!TOPIC_RE.test(nm)) { toast('Indirizzo non valido'); return; }
+      S.ntfy.topic = nm; S.ntfy.seen = []; save(); initNtfy(); toast('Indirizzo collegato'); pull(true); renderSheet(); return;
+    }
     if (name === 'settings') {
       S.settings.defaultAccount = fd.get('defaultAccount'); S.settings.atmAccount = fd.get('atmAccount'); S.settings.notifTime = fd.get('notifTime') || '21:00';
       save(); toast('Impostazioni salvate'); render(); return;
@@ -473,9 +663,11 @@
     document.getElementById('plus').addEventListener('click', newTx);
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
     if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') pull(false); });
     render();
+    pull(false);
     if (!S.onboarded && !S.tx.length) { ui.sheet = { kind: 'onboard' }; renderSheet(); }
-    window.__spese = { state: function () { return S; }, importText: importText, doQuick: doQuick, balances: balances, errs: errs };
+    window.__spese = { pull: pull, ingest: ingest, state: function () { return S; }, importText: importText, doQuick: doQuick, balances: balances, errs: errs };
   }
   boot();
 })();
