@@ -60,9 +60,9 @@ button{font:inherit;color:inherit;cursor:pointer}
 .cbb{height:8px;border-radius:5px;background:var(--chip);overflow:hidden}.cbb i{display:block;height:100%;border-radius:5px}
 .search{width:100%;margin:14px 0 0;padding:12px 16px;border:1px solid var(--ln);border-radius:16px;background:var(--surf);font-size:16px;color:var(--ink);outline:0}
 .backb{background:none;border:0;color:var(--ac);font-size:16px;font-weight:600;padding:8px 0;min-height:44px}
-.form label,#sheet label{display:block;font-size:13px;font-weight:500;color:var(--mu);margin:0 0 12px}
+.form label,#sheet label,#onb label{display:block;font-size:13px;font-weight:500;color:var(--mu);margin:0 0 12px}
 input,select{font:inherit}
-.form input,.form select,#sheet input:not([type=radio]),#sheet select{display:block;width:100%;margin-top:5px;padding:13px 14px;border:1px solid var(--ln);border-radius:14px;background:var(--surf);color:var(--ink);font-size:16px;min-height:48px}
+.form input,.form select,#sheet input:not([type=radio]),#sheet select,#onb input:not([type=checkbox]){display:block;width:100%;margin-top:5px;padding:13px 14px;border:1px solid var(--ln);border-radius:14px;background:var(--surf);color:var(--ink);font-size:16px;min-height:48px}
 .btn{border:0;background:var(--chip);border-radius:14px;padding:13px 16px;min-height:48px;font-weight:650;font-size:16px}
 .btn.pri{background:var(--ac);color:var(--acx)}.btn.danger{color:var(--neg)}
 .btns{display:flex;gap:8px;margin-top:8px}.btns .btn{flex:1}
@@ -76,11 +76,11 @@ input,select{font:inherit}
 .tabbar button.on{color:var(--ink)}.tabbar button.on svg{color:var(--ac)}
 .tabbar .plus{flex:none;width:56px;height:56px;border-radius:50%;border:0;background:var(--ac);color:var(--acx);display:grid;place-items:center;margin:-22px 6px 0;box-shadow:0 6px 18px rgba(43,92,255,.35)}
 #badge:not(:empty){position:absolute;top:5px;right:calc(50% - 24px);background:var(--warn);color:#fff;border-radius:9px;font-size:11px;padding:0 5px;min-width:16px;line-height:16px}
-#toast{position:fixed;left:0;right:0;bottom:calc(84px + env(safe-area-inset-bottom));display:flex;justify-content:center;pointer-events:none;z-index:20}
+#toast{position:fixed;left:0;right:0;bottom:calc(84px + env(safe-area-inset-bottom));display:flex;justify-content:center;pointer-events:none;z-index:50}
 .toast{pointer-events:auto;background:var(--ink);color:var(--bg);border-radius:16px;padding:12px 16px;margin:0 16px;display:flex;gap:14px;align-items:center;max-width:488px;font-size:14px;font-weight:500}
 .toast button{background:none;border:0;color:var(--ac);font-weight:700;white-space:nowrap;min-height:32px}
-.ov{position:fixed;inset:0;background:rgba(5,12,10,.5);display:flex;align-items:flex-end;justify-content:center;z-index:30}
-.sheetc{background:var(--bg);width:100%;max-width:520px;max-height:92vh;overflow:auto;border-radius:26px 26px 0 0;padding:10px 18px calc(20px + env(safe-area-inset-bottom))}
+.ov{position:fixed;inset:0;height:100vh;height:100dvh;background:rgba(5,12,10,.5);display:flex;align-items:flex-end;justify-content:center;z-index:30}
+.sheetc{background:var(--bg);width:100%;max-width:520px;max-height:92vh;max-height:calc(100dvh - 24px);overflow:auto;-webkit-overflow-scrolling:touch;border-radius:26px 26px 0 0;padding:10px 18px calc(34px + env(safe-area-inset-bottom))}
 .sheetc:before{content:"";display:block;width:38px;height:5px;border-radius:3px;background:var(--ln);margin:0 auto 14px}
 .seg{display:flex;gap:6px;margin-bottom:14px;background:var(--chip);border-radius:14px;padding:4px}.seg label{flex:1;margin:0}.seg input{position:absolute;opacity:0;width:0;height:0}
 .seg span{display:block;text-align:center;padding:10px 4px;border-radius:11px;color:var(--ink);font-size:14px;font-weight:550}
@@ -88,6 +88,15 @@ input,select{font:inherit}
 details summary{font-weight:650;font-size:14px;margin-top:10px;min-height:32px}
 .dh{font-size:12px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--mu);margin:16px 6px 8px}
 .step>input:checked{accent-color:var(--pos)}
+#onb{display:none}#onb.onb{display:flex;position:fixed;inset:0;height:100vh;height:100dvh;z-index:40;background:var(--bg);flex-direction:column}
+.onbh{display:flex;align-items:center;gap:12px;padding:max(14px,env(safe-area-inset-top)) 20px 6px}
+.onbp{flex:1;height:6px;border-radius:3px;background:var(--ln);overflow:hidden}.onbp i{display:block;height:100%;background:var(--ac);border-radius:3px;transition:width .25s}
+.onbs{border:0;background:none;color:var(--mu);font-weight:650;min-height:44px;padding:0 4px}
+.onbb{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:10px 20px 24px;max-width:520px;width:100%;margin:0 auto}
+.onbb h1{font-size:30px;letter-spacing:-.7px;margin:2px 0 12px;line-height:1.15}
+.onbk{font-size:12px;font-weight:700;color:var(--ac);text-transform:uppercase;letter-spacing:.6px}
+.onbl{padding-left:20px;margin:12px 0;font-size:16px;font-weight:600;line-height:1.7}
+.onbf{display:flex;gap:8px;padding:12px 20px calc(16px + env(safe-area-inset-bottom));border-top:1px solid var(--ln);background:var(--bg)}.onbf .btn{flex:1}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -95,6 +104,7 @@ details summary{font-weight:650;font-size:14px;margin-top:10px;min-height:32px}
 <div id="app"><div id="view"></div></div>
 <div id="toast"></div>
 <div id="sheet"></div>
+<div id="onb"></div>
 <input type="file" id="file" accept=".txt,text/plain" hidden>
 <nav class="tabbar"><div class="in">
 <button data-tab="oggi"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg>Oggi</button>

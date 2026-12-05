@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  var KEY = 'spese.v1', VERSION = '5 dic · blu';
+  var KEY = 'spese.v1', VERSION = '5 dic · guida iniziale';
   var D = window.SpeseDefaults, P = window.SpeseParser;
   var S, errs = [];
   var ui = { tab: 'oggi', sub: null, month: null, q: '', sheet: null, toast: null, toastT: null };
@@ -344,7 +344,8 @@
     var rv = reviewList().length, done = ['home', 'cmd', 'casella', 'notif', 'quick'].filter(function (k) { return S.checks[k]; }).length;
     function arow(act, id, t, sub, right, warn) { return '<button class="row" data-act="' + act + '"' + (id ? ' data-id="' + id + '"' : '') + '><div class="rl"><div class="rt">' + esc(t) + '</div>' + (sub ? '<div class="rs">' + (warn ? '<span class="dot"></span> ' : '') + esc(sub) + '</div>' : '') + '</div><div class="ra">' + (right || '›') + '</div></button>'; }
     return '<h2>Altro</h2><div class="dh">Inserimento vocale</div><div class="list">' +
-      arow('sub', 'guida', 'Guida alla configurazione', done === 5 ? 'Tutto fatto' : 'Passo ' + (done + 1) + ' di 5') +
+      arow('onbopen', '', 'Configurazione guidata', 'Saldi, comando vocale, riepilogo serale') +
+      arow('sub', 'guida', 'Guida ai comandi rapidi', done === 5 ? 'Tutto fatto' : 'Passo ' + (done + 1) + ' di 5') +
       arow('ntfysheet', '', 'Casella voci', syncText().replace(' · potrebbero mancare voci', ''), '›') +
       arow('import', '', 'Importa dal file', S.ntfy.warn ? 'Potrebbero mancare voci' : 'Se una voce non è arrivata', 'Importa', S.ntfy.warn) + '</div>' +
       '<div class="dh">App</div><div class="list">' +
@@ -369,16 +370,9 @@
       '6. Ottieni contenuto di URL: ' + ntfyUrl() + ' con metodo POST e come corpo il testo del passo 4.\n' +
       'Non fare altre domande e non mostrare risultati alla fine.';
   }
-  function viewGuida() {
-    var time = S.settings.notifTime || '21:00';
-    function step(key, n, title, inner) {
-      return '<div class="step"><input type="checkbox" aria-label="Fatto" data-check="' + key + '"' + (S.checks[key] ? ' checked' : '') + '><div style="min-width:0;flex:1"><div class="rt">' + n + '. ' + esc(title) + '</div>' + inner + '</div></div>';
-    }
-    function p(t) { return '<div class="rs wrap">' + t + '</div>'; }
-    var h = back() + '<h2>Guida alla configurazione</h2><p class="hint">Spunta ogni passo quando è fatto.</p>';
-    h += step('home', 1, 'Aggiungi l’app alla Home', p('In Safari apri questa pagina, tocca Condividi e poi “Aggiungi alla schermata Home”. Aprila sempre da quell’icona.') + '<div class="copy"><code>' + esc(homeLink()) + '</code><button type="button" class="chip" data-act="copytxt" data-id="link">Copia link</button></div>');
-    h += step('cmd', 2, 'Crea il comando Spese',
-      p('Con iOS 27 basta descriverlo: copia il testo, apri Comandi, tocca Nuovo comando e incollalo.') +
+  function p(t) { return '<div class="rs wrap">' + t + '</div>'; }
+  function cmdInner() {
+    return p('Con iOS 27 basta descriverlo: copia il testo, apri Comandi, tocca Nuovo comando e incollalo.') +
       '<div class="copy"><button type="button" class="chip" data-act="copytxt" data-id="prompt">Copia prompt</button><a class="chip" href="shortcuts://" style="text-decoration:none;color:inherit">Apri Comandi</a></div>' +
       p('Controlla che le azioni siano: Detta testo · Mostra avviso · Formatta data · Testo · Aggiungi al file · Ottieni contenuto di URL (POST).') +
       '<details><summary>Se non si apre o hai iOS 26: passi a mano</summary><div class="rs wrap"><ol style="padding-left:18px;margin:8px 0">' +
@@ -389,12 +383,71 @@
       '<div class="copy"><code>' + esc(COPY.fmt) + '</code><button type="button" class="chip" data-act="copytxt" data-id="fmt">Copia</button></div>' +
       '<div class="rs wrap"><ol start="5" style="padding-left:18px;margin:8px 0"><li>Testo con questa riga, usando le variabili:</li></ol></div>' +
       '<div class="copy"><code>' + esc(COPY.line) + '</code></div>' +
-      '<div class="rs wrap"><ol start="6" style="padding-left:18px;margin:8px 0"><li>Aggiungi al file: spese.txt, nuova riga.</li><li>Ottieni contenuto di URL: indirizzo della casella, metodo POST, corpo = quel testo.</li></ol></div></details>');
+      '<div class="rs wrap"><ol start="6" style="padding-left:18px;margin:8px 0"><li>Aggiungi al file: spese.txt, nuova riga.</li><li>Ottieni contenuto di URL: indirizzo della casella, metodo POST, corpo = quel testo.</li></ol></div></details>';
+  }
+  function viewGuida() {
+    var time = S.settings.notifTime || '21:00';
+    function step(key, n, title, inner) {
+      return '<div class="step"><input type="checkbox" aria-label="Fatto" data-check="' + key + '"' + (S.checks[key] ? ' checked' : '') + '><div style="min-width:0;flex:1"><div class="rt">' + n + '. ' + esc(title) + '</div>' + inner + '</div></div>';
+    }
+    var h = back() + '<h2>Guida alla configurazione</h2><p class="hint">Spunta ogni passo quando è fatto.</p>';
+    h += step('home', 1, 'Aggiungi l’app alla Home', p('In Safari apri questa pagina, tocca Condividi e poi “Aggiungi alla schermata Home”. Aprila sempre da quell’icona.') + '<div class="copy"><code>' + esc(homeLink()) + '</code><button type="button" class="chip" data-act="copytxt" data-id="link">Copia link</button></div>');
+    h += step('cmd', 2, 'Crea il comando Spese', cmdInner());
     h += step('casella', 3, 'Controlla la casella voci', p('È l’indirizzo dove il comando manda le voci. Salvane una copia in Note, ti serve se un giorno reinstalli l’app.') + '<div class="copy"><code>' + esc(ntfyUrl()) + '</code><button type="button" class="chip" data-act="copytxt" data-id="url">Copia</button></div><div class="copy"><button type="button" class="chip" data-act="ntfysheet">Apri casella voci</button></div>');
     h += step('notif', 4, 'Riepilogo serale alle ' + time, p('In Comandi apri Automazione, tocca +, scegli “Ora del giorno” e imposta ' + esc(time) + ' ogni giorno, “Esegui subito”. Aggiungi l’azione “Mostra notifica” con il testo: Hai registrato tutto oggi? Manca qualcosa?') + '<div class="copy"><button type="button" class="chip" data-act="sub" data-id="set">Cambia orario</button></div>');
     h += step('quick', 5, 'Accessi rapidi', p('Tasto Azione → Comandi → Spese. Per Siri: “Ehi Siri, esegui Spese”. Nella schermata di blocco puoi aggiungere il comando come pulsante.'));
     return h;
   }
+
+  var ONB_N = 6;
+  function liquidAcc(a) { return a.type === 'cash' || a.type === 'bank'; }
+  function onbFields(list, hint) {
+    return '<p class="hint" style="margin:0 0 14px">' + hint + '</p>' + list.map(function (a) {
+      return '<label>' + esc(a.name) + '<input data-o="' + a.id + '" inputmode="decimal" value="' + esc(moneyInput(a.opening)) + '" placeholder="0" autocomplete="off"></label>';
+    }).join('');
+  }
+  function renderOnb() {
+    var root = document.getElementById('onb');
+    if (!ui.onb) { root.innerHTML = ''; root.className = ''; return; }
+    var n = ui.onb.step, title = '', body = '', next = 'Avanti';
+    if (n === 0) {
+      title = 'Benvenuto'; next = 'Inizia';
+      body = p('Spese registra ogni uscita e ogni entrata in pochi secondi, anche a voce. Serve una configurazione, una volta sola.') +
+        '<ol class="onbl"><li>Quanto hai oggi sui tuoi conti</li><li>Il comando vocale per dettare le spese</li><li>Il riepilogo serale</li></ol>' + p('Ci vogliono circa cinque minuti. Puoi saltare e tornare più tardi da Altro.');
+    } else if (n === 1) {
+      title = 'Quanti soldi hai?';
+      body = onbFields(S.accounts.filter(liquidAcc), 'Contanti e conti. Anche approssimativi: li correggi quando vuoi. Lascia vuoto se non usi un conto.');
+    } else if (n === 2) {
+      title = 'Investimenti e fondi';
+      var oth = S.accounts.filter(function (a) { return !liquidAcc(a); });
+      body = oth.length ? onbFields(oth, 'Il valore di oggi, anche a occhio. Non serve aggiornarli ogni giorno.') : p('Nessun altro conto da impostare.');
+    } else if (n === 3) {
+      title = 'Crea il comando vocale';
+      body = cmdInner() + '<div class="dh">Indirizzo della casella</div>' + p('È dove il comando manda le voci. Salvane una copia in Note.') +
+        '<div class="copy"><code>' + esc(ntfyUrl()) + '</code><button type="button" class="chip" data-act="copytxt" data-id="url">Copia</button></div>';
+    } else if (n === 4) {
+      title = 'Riepilogo serale';
+      body = p('Ogni sera il telefono ti ricorda di controllare cosa hai registrato. Scegli l’ora:') +
+        '<label style="margin-top:12px">Ora<input type="time" data-onb="time" value="' + esc(S.settings.notifTime || '21:00') + '"></label>' +
+        p('Poi in Comandi apri Automazione, tocca +, scegli “Ora del giorno”, imposta quell’ora ogni giorno e “Esegui subito”. Aggiungi l’azione “Mostra notifica” con il testo: Hai registrato tutto oggi? Manca qualcosa?');
+    } else {
+      title = 'Tutto pronto'; next = 'Inizia a usare Spese';
+      body = p('Per dettare una spesa: tasto Azione → Comandi → Spese, oppure “Ehi Siri, esegui Spese”. Nella schermata di blocco puoi aggiungere il comando come pulsante.') +
+        p('Le voci arrivano da sole quando apri l’app. Questa guida resta in Altro.');
+    }
+    root.className = 'onb';
+    root.innerHTML = '<div class="onbh"><div class="onbp"><i style="width:' + Math.round((n + 1) / ONB_N * 100) + '%"></i></div><button class="onbs" data-act="onbskip">Salta</button></div>' +
+      '<div class="onbb"><div class="onbk">Passo ' + (n + 1) + ' di ' + ONB_N + '</div><h1>' + title + '</h1>' + body + '</div>' +
+      '<div class="onbf">' + (n > 0 ? '<button class="btn" data-act="onbback">Indietro</button>' : '') + '<button class="btn pri" data-act="onbnext">' + next + '</button></div>';
+    var bd = root.querySelector('.onbb'); if (bd) bd.scrollTop = 0;
+  }
+  function onbSave() {
+    var root = document.getElementById('onb');
+    root.querySelectorAll('[data-o]').forEach(function (i) { var a = acc(i.getAttribute('data-o')); var v = parseMoney(i.value); if (a) a.opening = v || 0; });
+    var t = root.querySelector('[data-onb="time"]'); if (t && t.value) S.settings.notifTime = t.value;
+    save();
+  }
+  function onbClose() { onbSave(); S.onboarded = true; save(); ui.onb = null; renderOnb(); render(); }
 
   function render() {
     var v = document.getElementById('view');
@@ -528,6 +581,10 @@
     var act = el.getAttribute('data-act'), id = el.getAttribute('data-id');
     if (act === 'ovclose') { if (e.target === el) closeSheet(); return; }
     if (act === 'closesheet') { closeSheet(); return; }
+    if (act === 'onbnext') { onbSave(); if (ui.onb.step >= ONB_N - 1) { onbClose(); } else { ui.onb.step++; renderOnb(); } return; }
+    if (act === 'onbback') { onbSave(); ui.onb.step = Math.max(0, ui.onb.step - 1); renderOnb(); return; }
+    if (act === 'onbskip') { onbClose(); return; }
+    if (act === 'onbopen') { ui.onb = { step: 0 }; renderOnb(); return; }
     if (act === 'edit') { ui.sheet = { kind: 'tx', id: id }; renderSheet(); return; }
     if (act === 'undo') { S.tx = S.tx.filter(function (t) { return t.id !== id; }); save(); ui.toast = null; render(); return; }
     if (act === 'import') { document.getElementById('file').click(); return; }
@@ -666,7 +723,7 @@
     document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') pull(false); });
     render();
     pull(false);
-    if (!S.onboarded && !S.tx.length) { ui.sheet = { kind: 'onboard' }; renderSheet(); }
+    if (!S.onboarded) { ui.onb = { step: 0 }; renderOnb(); }
     window.__spese = { pull: pull, ingest: ingest, state: function () { return S; }, importText: importText, doQuick: doQuick, balances: balances, errs: errs };
   }
   boot();
