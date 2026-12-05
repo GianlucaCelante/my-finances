@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  var KEY = 'spese.v1', VERSION = '5 dic · guida iniziale';
+  var KEY = 'spese.v1', VERSION = '1.1';
   var D = window.SpeseDefaults, P = window.SpeseParser;
   var S, errs = [];
   var ui = { tab: 'oggi', sub: null, month: null, q: '', sheet: null, toast: null, toastT: null };
@@ -84,6 +84,13 @@
     try { crypto.getRandomValues(a); } catch (e) { for (var i = 0; i < 14; i++) a[i] = Math.floor(Math.random() * 256); }
     return 'spese-' + Array.prototype.map.call(a, function (b) { return (b % 36).toString(36); }).join('');
   }
+  function applyTheme(t) {
+    var el = document.documentElement;
+    if (t === 'light' || t === 'dark') el.setAttribute('data-theme', t); else el.removeAttribute('data-theme');
+    var dark = t === 'dark' || (t !== 'light' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+    document.querySelectorAll('meta[name=theme-color]').forEach(function (m) { m.setAttribute('content', dark ? '#0F1013' : '#F3F3F0'); m.removeAttribute('media'); });
+  }
+  function getTheme() { try { var t = localStorage.getItem('spese.theme'); return t === 'light' || t === 'dark' ? t : 'auto'; } catch (e) { return 'auto'; } }
   function initNtfy() {
     S.ntfy = S.ntfy || {};
     S.ntfy.seen = S.ntfy.seen || []; S.ntfy.sync = S.ntfy.sync || 0; S.ntfy.warn = !!S.ntfy.warn;
@@ -343,6 +350,8 @@
     }
     var rv = reviewList().length, done = ['home', 'cmd', 'casella', 'notif', 'quick'].filter(function (k) { return S.checks[k]; }).length;
     function arow(act, id, t, sub, right, warn) { return '<button class="row" data-act="' + act + '"' + (id ? ' data-id="' + id + '"' : '') + '><div class="rl"><div class="rt">' + esc(t) + '</div>' + (sub ? '<div class="rs">' + (warn ? '<span class="dot"></span> ' : '') + esc(sub) + '</div>' : '') + '</div><div class="ra">' + (right || '›') + '</div></button>'; }
+    var th = getTheme();
+    var themeCard = '<div class="dh">Aspetto</div><div class="seg" role="group" aria-label="Tema">' + [['auto', 'Automatico'], ['light', 'Chiaro'], ['dark', 'Scuro']].map(function (k) { return '<button class="segb' + (th === k[0] ? ' on' : '') + '" data-act="theme" data-id="' + k[0] + '">' + k[1] + '</button>'; }).join('') + '</div>';
     return '<h2>Altro</h2><div class="dh">Inserimento vocale</div><div class="list">' +
       arow('onbopen', '', 'Configurazione guidata', 'Saldi, comando vocale, riepilogo serale') +
       arow('sub', 'guida', 'Guida ai comandi rapidi', done === 5 ? 'Tutto fatto' : 'Passo ' + (done + 1) + ' di 5') +
@@ -352,7 +361,7 @@
       arow('sub', 'rivedi', 'Da rivedere', '', String(rv)) +
       arow('sub', 'cat', 'Categorie', '') +
       arow('sub', 'set', 'Impostazioni', 'Conto predefinito, prelievi, ora del riepilogo') +
-      arow('sub', 'log', 'Registro errori', '') + '</div><p class="hint">Versione ' + VERSION + '</p>';
+      arow('sub', 'log', 'Registro errori', '') + '</div>' + themeCard + '<p class="hint">Versione ' + VERSION + '</p>';
   }
   function back() { return '<button class="backb" data-act="sub" data-id="">‹ Indietro</button>'; }
 
@@ -581,6 +590,7 @@
     var act = el.getAttribute('data-act'), id = el.getAttribute('data-id');
     if (act === 'ovclose') { if (e.target === el) closeSheet(); return; }
     if (act === 'closesheet') { closeSheet(); return; }
+    if (act === 'theme') { try { if (id === 'auto') localStorage.removeItem('spese.theme'); else localStorage.setItem('spese.theme', id); } catch (x) {} applyTheme(getTheme()); render(); return; }
     if (act === 'onbnext') { onbSave(); if (ui.onb.step >= ONB_N - 1) { onbClose(); } else { ui.onb.step++; renderOnb(); } return; }
     if (act === 'onbback') { onbSave(); ui.onb.step = Math.max(0, ui.onb.step - 1); renderOnb(); return; }
     if (act === 'onbskip') { onbClose(); return; }
@@ -720,6 +730,7 @@
     document.getElementById('plus').addEventListener('click', newTx);
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
     if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});
+    applyTheme(getTheme());
     document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') pull(false); });
     render();
     pull(false);

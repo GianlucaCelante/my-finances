@@ -12,9 +12,11 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <title>Spese</title>
+<script>try{var th=localStorage.getItem('spese.theme');if(th==='light'||th==='dark')document.documentElement.setAttribute('data-theme',th)}catch(e){}</script>
 <style>
 :root{--bg:#F3F3F0;--surf:#fff;--ink:#15161A;--mu:#6B6F76;--ln:#E4E4DF;--hero:#fff;--heroink:#15161A;--heromu:#6B6F76;--herol:#E4E4DF;--ac:#2B5CFF;--acx:#fff;--neg:#B3261E;--pos:#0B7A55;--warn:#9A5B00;--chip:#EAEAE5;color-scheme:light}
-@media (prefers-color-scheme:dark){:root{--bg:#0F1013;--surf:#191A1F;--ink:#F1F1EE;--mu:#9A9EA6;--ln:#2A2C33;--hero:#191A1F;--heroink:#F1F1EE;--heromu:#9A9EA6;--herol:#2A2C33;--ac:#6F8FFF;--acx:#0F1013;--neg:#F2766A;--pos:#47CD89;--warn:#FDB022;--chip:#24262C;color-scheme:dark}}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0F1013;--surf:#191A1F;--ink:#F1F1EE;--mu:#9A9EA6;--ln:#2A2C33;--hero:#191A1F;--heroink:#F1F1EE;--heromu:#9A9EA6;--herol:#2A2C33;--ac:#6F8FFF;--acx:#0F1013;--neg:#F2766A;--pos:#47CD89;--warn:#FDB022;--chip:#24262C;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0F1013;--surf:#191A1F;--ink:#F1F1EE;--mu:#9A9EA6;--ln:#2A2C33;--hero:#191A1F;--heroink:#F1F1EE;--heromu:#9A9EA6;--herol:#2A2C33;--ac:#6F8FFF;--acx:#0F1013;--neg:#F2766A;--pos:#47CD89;--warn:#FDB022;--chip:#24262C;color-scheme:dark}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;-webkit-text-size-adjust:100%}
 #app{max-width:520px;margin:0 auto;padding:max(16px,env(safe-area-inset-top)) 16px calc(100px + env(safe-area-inset-bottom))}
@@ -86,6 +88,7 @@ input,select{font:inherit}
 .seg span{display:block;text-align:center;padding:10px 4px;border-radius:11px;color:var(--ink);font-size:14px;font-weight:550}
 .seg input:checked+span{background:var(--surf);box-shadow:0 1px 3px rgba(0,0,0,.15);font-weight:650}
 details summary{font-weight:650;font-size:14px;margin-top:10px;min-height:32px}
+.segb{flex:1;border:0;background:none;padding:11px 4px;border-radius:11px;font-size:14px;font-weight:550;color:var(--ink);min-height:44px}.segb.on{background:var(--surf);box-shadow:0 1px 3px rgba(0,0,0,.15);font-weight:700}
 .dh{font-size:12px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--mu);margin:16px 6px 8px}
 .step>input:checked{accent-color:var(--pos)}
 #onb{display:none}#onb.onb{display:flex;position:fixed;inset:0;height:100vh;height:100dvh;z-index:40;background:var(--bg);flex-direction:column}
