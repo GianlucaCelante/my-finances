@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  var KEY = 'spese.v1', VERSION = '1.3';
+  var KEY = 'spese.v1', VERSION = '1.4';
   var D = window.SpeseDefaults, P = window.SpeseParser;
   var S, errs = [];
   var ui = { tab: 'oggi', sub: null, month: null, q: '', sheet: null, toast: null, toastT: null };
@@ -323,6 +323,11 @@
   function accItems() { return S.accounts.map(function (a) { return [a.id, a.name]; }); }
 
   function viewAltro() {
+    if (ui.sub === 'conti') {
+      return back() + '<h2>Conti</h2><p class="hint">Tocca un conto per cambiarne nome, tipo e parole con cui lo riconosci.</p><div class="list">' +
+        S.accounts.map(function (a) { return '<button class="row" data-act="editacc" data-id="' + a.id + '"><div class="rl"><div class="rt">' + esc(a.name) + '</div><div class="rs">' + esc(TYPES[a.type] || 'Altro') + '</div></div><div class="ra">›</div></button>'; }).join('') +
+        '</div><div class="chips"><button class="chip" data-act="newacc">+ Nuovo conto</button></div>';
+    }
     if (ui.sub === 'cat') {
       var h = back() + '<h2>Categorie</h2><p class="hint">Le parole chiave servono a riconoscere la categoria da una frase. Quelle che correggi vengono imparate da sole.</p>';
       [['out', 'Spese'], ['in', 'Entrate']].forEach(function (k) {
@@ -351,6 +356,7 @@
       arow('ntfysheet', '', 'Casella voci', syncText().replace(' · potrebbero mancare voci', ''), '›') +
       arow('import', '', 'Importa dal file', S.ntfy.warn ? 'Potrebbero mancare voci' : 'Se una voce non è arrivata', 'Importa', S.ntfy.warn) + '</div>' +
       '<div class="dh">Dati</div><div class="list">' +
+      arow('sub', 'conti', 'Conti', String(S.accounts.length) + ' conti · aggiungi o modifica') +
       arow('sub', 'cat', 'Categorie', '') +
       arow('sub', 'set', 'Impostazioni', 'Conti predefiniti, ora del riepilogo') + '</div>' +
       '<div class="dh">Aspetto</div>' + themeCard +

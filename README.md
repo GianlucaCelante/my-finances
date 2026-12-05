@@ -3,7 +3,7 @@
 Web app personale per registrare le spese, pensata per iPhone (aggiunta alla schermata Home).
 I dati restano nel telefono: questo repository contiene solo il codice dell'app.
 
-Versione attuale: 1.3
+Versione attuale: 1.4
 
 ## Come funziona
 
