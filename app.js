@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  var KEY = 'spese.v1';
+  var KEY = 'spese.v1', VERSION = '5 dic · blu';
   var D = window.SpeseDefaults, P = window.SpeseParser;
   var S, errs = [];
   var ui = { tab: 'oggi', sub: null, month: null, q: '', sheet: null, toast: null, toastT: null };
@@ -351,7 +351,7 @@
       arow('sub', 'rivedi', 'Da rivedere', '', String(rv)) +
       arow('sub', 'cat', 'Categorie', '') +
       arow('sub', 'set', 'Impostazioni', 'Conto predefinito, prelievi, ora del riepilogo') +
-      arow('sub', 'log', 'Registro errori', '') + '</div>';
+      arow('sub', 'log', 'Registro errori', '') + '</div><p class="hint">Versione ' + VERSION + '</p>';
   }
   function back() { return '<button class="backb" data-act="sub" data-id="">‹ Indietro</button>'; }
 
