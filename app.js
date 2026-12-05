@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  var KEY = 'spese.v1', VERSION = '1.2';
+  var KEY = 'spese.v1', VERSION = '1.3';
   var D = window.SpeseDefaults, P = window.SpeseParser;
   var S, errs = [];
   var ui = { tab: 'oggi', sub: null, month: null, q: '', sheet: null, toast: null, toastT: null };
@@ -323,10 +323,6 @@
   function accItems() { return S.accounts.map(function (a) { return [a.id, a.name]; }); }
 
   function viewAltro() {
-    if (ui.sub === 'rivedi') {
-      var rl = reviewList().sort(function (a, b) { return b.d.localeCompare(a.d); });
-      return back() + '<h2>Da rivedere</h2><p class="hint">Voci in cui l’app non era sicura. Toccale per sistemarle, oppure conferma quelle già giuste.</p>' + (rl.length ? '<div class="list">' + rl.map(txRow).join('') + '</div><div class="chips"><button class="chip" data-act="confirmall">Conferma tutte</button></div>' : '<p class="empty">Niente da rivedere.</p>');
-    }
     if (ui.sub === 'cat') {
       var h = back() + '<h2>Categorie</h2><p class="hint">Le parole chiave servono a riconoscere la categoria da una frase. Quelle che correggi vengono imparate da sole.</p>';
       [['out', 'Spese'], ['in', 'Entrate']].forEach(function (k) {
@@ -347,7 +343,7 @@
     if (ui.sub === 'log') {
       return back() + '<h2>Registro errori</h2><pre class="log">' + esc(errs.length ? errs.join('\n') : 'Nessun errore.') + '</pre><p class="hint">Dati: ' + S.tx.length + ' movimenti · ' + S.accounts.length + ' conti · voci importate: ' + S.imp.length + '</p>';
     }
-    var rv = reviewList().length, th = getTheme();
+    var th = getTheme();
     function arow(act, id, t, sub, right, warn) { return '<button class="row" data-act="' + act + '"' + (id ? ' data-id="' + id + '"' : '') + '><div class="rl"><div class="rt">' + esc(t) + '</div>' + (sub ? '<div class="rs">' + (warn ? '<span class="dot"></span> ' : '') + esc(sub) + '</div>' : '') + '</div><div class="ra">' + (right || '›') + '</div></button>'; }
     var themeCard = '<div class="seg" role="group" aria-label="Tema">' + [['auto', 'Automatico'], ['light', 'Chiaro'], ['dark', 'Scuro']].map(function (k) { return '<button class="segb' + (th === k[0] ? ' on' : '') + '" data-act="theme" data-id="' + k[0] + '">' + k[1] + '</button>'; }).join('') + '</div>';
     return '<h2>Altro</h2><div class="dh">Inserimento vocale</div><div class="list">' +
@@ -355,7 +351,6 @@
       arow('ntfysheet', '', 'Casella voci', syncText().replace(' · potrebbero mancare voci', ''), '›') +
       arow('import', '', 'Importa dal file', S.ntfy.warn ? 'Potrebbero mancare voci' : 'Se una voce non è arrivata', 'Importa', S.ntfy.warn) + '</div>' +
       '<div class="dh">Dati</div><div class="list">' +
-      arow('sub', 'rivedi', 'Da rivedere', '', String(rv)) +
       arow('sub', 'cat', 'Categorie', '') +
       arow('sub', 'set', 'Impostazioni', 'Conti predefiniti, ora del riepilogo') + '</div>' +
       '<div class="dh">Aspetto</div>' + themeCard +
@@ -448,8 +443,6 @@
     var scroll = window.scrollY;
     v.innerHTML = html;
     document.querySelectorAll('.tabbar button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-tab') === ui.tab); });
-    var rv = reviewList().length, bd = document.getElementById('badge');
-    if (bd) bd.textContent = rv ? String(rv) : '';
     renderSheet(); renderToast();
     window.scrollTo(0, scroll);
   }
@@ -495,6 +488,11 @@
         '<div class="btns"><button class="btn pri" type="submit">Salva</button>' + (s.id && !isFallbackCat(s.id) ? '<button class="btn danger" type="button" data-act="delcat" data-id="' + s.id + '">Elimina</button>' : '') + '</div></form>';
     } else if (s.kind === 'onboard') {
       body = '<h3>Saldi iniziali</h3><p class="hint">Anche approssimativi. Puoi cambiarli quando vuoi.</p><form data-form="onboard">' + S.accounts.map(function (a) { return '<label>' + esc(a.name) + '<input name="o_' + a.id + '" inputmode="decimal" value="' + esc(moneyInput(a.opening)) + '" placeholder="0" autocomplete="off"></label>'; }).join('') + '<div class="btns"><button class="btn pri" type="submit">Salva</button><button class="btn" type="button" data-act="closesheet">Dopo</button></div></form>';
+    } else if (s.kind === 'review') {
+      var rl = reviewList().sort(function (a, b) { return b.d.localeCompare(a.d); });
+      body = '<h3>Da rivedere</h3><p class="hint">Voci in cui l’app non era sicura. Toccale per sistemarle, oppure conferma quelle già giuste.</p>' +
+        (rl.length ? '<div class="list">' + rl.map(txRow).join('') + '</div>' : '<p class="empty">Niente da rivedere.</p>') +
+        '<div class="btns">' + (rl.length ? '<button class="btn pri" data-act="confirmall">Conferma tutte</button>' : '') + '<button class="btn" data-act="closesheet">Chiudi</button></div>';
     } else if (s.kind === 'news') {
       var nl = s.ids.map(function (i) { return S.tx.filter(function (x) { return x.id === i; })[0]; }).filter(Boolean);
       var anyRev = nl.some(function (x) { return x.review; });
@@ -591,7 +589,7 @@
     if (act === 'edit') { ui.sheet = { kind: 'tx', id: id }; renderSheet(); return; }
     if (act === 'undo') { S.tx = S.tx.filter(function (t) { return t.id !== id; }); save(); ui.toast = null; render(); return; }
     if (act === 'import') { document.getElementById('file').click(); return; }
-    if (act === 'goreview') { ui.tab = 'altro'; ui.sub = 'rivedi'; render(); return; }
+    if (act === 'goreview') { ui.sheet = { kind: 'review' }; renderSheet(); return; }
     if (act === 'sub') { ui.sub = id || null; render(); return; }
     if (act === 'mprev') { ui.month = shiftMonth(ui.month, -1); render(); return; }
     if (act === 'mnext') { ui.month = shiftMonth(ui.month, 1); render(); return; }
@@ -604,7 +602,7 @@
     if (act === 'onboard') { ui.sheet = { kind: 'onboard' }; renderSheet(); return; }
     if (act === 'resetask') { ui.sheet = { kind: 'reset' }; renderSheet(); return; }
     if (act === 'reset') { var keepN = S.ntfy; S = fresh(); S.ntfy = keepN; save(); ui.sheet = null; ui.sub = null; render(); return; }
-    if (act === 'confirmall') { S.tx.forEach(function (t) { t.review = false; }); save(); render(); return; }
+    if (act === 'confirmall') { S.tx.forEach(function (t) { t.review = false; }); save(); ui.sheet = null; render(); return; }
     if (act === 'deltx') { S.tx = S.tx.filter(function (t) { return t.id !== id; }); save(); closeSheet(); render(); return; }
     if (act === 'delacc') {
       if (S.tx.some(function (t) { return t.acc === id || t.to === id; })) { toast('Il conto ha movimenti: non si può eliminare'); return; }
