@@ -1,0 +1,252 @@
+(function (root) {
+  'use strict';
+
+  var UNITS = { zero: 0, due: 2, tre: 3, quattro: 4, cinque: 5, sei: 6, sette: 7, otto: 8, nove: 9, dieci: 10, undici: 11, dodici: 12, tredici: 13, quattordici: 14, quindici: 15, sedici: 16, diciassette: 17, diciotto: 18, diciannove: 19 };
+  var TENS = { venti: 20, trenta: 30, quaranta: 40, cinquanta: 50, sessanta: 60, settanta: 70, ottanta: 80, novanta: 90 };
+  var SMALL = { uno: 1, due: 2, tre: 3, quattro: 4, cinque: 5, sei: 6, sette: 7, otto: 8, nove: 9 };
+
+  function strip(s) {
+    return String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  }
+
+  function escRe(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+
+  function upTo99(w) {
+    if (w === '') return 0;
+    if (UNITS.hasOwnProperty(w)) return UNITS[w];
+    if (w === 'uno') return 1;
+    var keys = Object.keys(TENS);
+    for (var i = 0; i < keys.length; i++) {
+      var t = keys[i];
+      var stem = t.slice(0, -1);
+      if (w === t) return TENS[t];
+      if (w.indexOf(stem) === 0) {
+        var rest = w.slice(stem.length);
+        if (SMALL.hasOwnProperty(rest) && (rest === 'uno' || rest === 'otto')) return TENS[t] + SMALL[rest];
+        if (w.indexOf(t) === 0) {
+          var r2 = w.slice(t.length);
+          if (SMALL.hasOwnProperty(r2) && r2 !== 'uno' && r2 !== 'otto') return TENS[t] + SMALL[r2];
+        }
+      }
+    }
+    return null;
+  }
+
+  function wordToNumber(w) {
+    if (!/^[a-z]+$/.test(w)) return null;
+    if (w === 'un' || w === 'una' || w === 'uno') return null;
+    var n = 0, s = w, m;
+    m = s.match(/^(mille|([a-z]+?)mila)/);
+    if (m) {
+      var th = m[1] === 'mille' ? 1 : upTo99(m[2]);
+      if (th === null || th === 0) return null;
+      n += th * 1000;
+      s = s.slice(m[0].length);
+    }
+    m = s.match(/^((due|tre|quattro|cinque|sei|sette|otto|nove)?cent)(o?)/);
+    if (m) {
+      var hu = m[2] ? SMALL[m[2]] : 1;
+      n += hu * 100;
+      s = s.slice(m[0].length);
+    }
+    if (s !== '') {
+      var r = upTo99(s);
+      if (r === null) return null;
+      n += r;
+    } else if (n === 0) {
+      return null;
+    }
+    return n;
+  }
+
+  function wordsToDigits(text) {
+    return text.replace(/[a-z]+/g, function (w) {
+      var n = wordToNumber(w);
+      return n === null ? w : String(n);
+    });
+  }
+
+  function normalize(text) {
+    var s = strip(text);
+    s = s.replace(/€/g, ' euro ');
+    s = s.replace(/[‘’']/g, ' ');
+    s = wordsToDigits(s);
+    s = s.replace(/(\d{1,3})\.(\d{3})(?!\d)/g, '$1$2');
+    s = s.replace(/(^|\s)(\d{1,4}000)\s+e\s+(\d{1,3})(?!\d)/g, function (m, a, b, c) { return a + (parseInt(b, 10) + parseInt(c, 10)); });
+    s = s.replace(/\s+/g, ' ').trim();
+    return s;
+  }
+
+  function hasKw(norm, kws) {
+    for (var i = 0; i < kws.length; i++) {
+      var k = strip(kws[i]).trim();
+      if (!k) continue;
+      var re = new RegExp('(^|[^a-z0-9])' + escRe(k));
+      if (re.test(norm)) return k;
+    }
+    return null;
+  }
+
+  function findAmount(norm) {
+    var cents = null, re, m;
+    var numRe = '(\\d+(?:[.,]\\d{1,2})?)';
+    re = new RegExp(numRe + '\\s*euro(?:\\s+e\\s+(\\d{1,2})(?!\\d)(?!\\s*euro))?', 'g');
+    var best = null;
+    while ((m = re.exec(norm)) !== null) { best = m; }
+    if (best) {
+      var v = parseFloat(best[1].replace(',', '.'));
+      if (best[2] && /^\d+$/.test(best[1])) v += parseInt(best[2], 10) / (best[2].length === 1 ? 10 : 100);
+      return { cents: Math.round(v * 100), idx: best.index, len: best[0].length };
+    }
+    re = new RegExp('euro\\s*' + numRe, 'g');
+    m = re.exec(norm);
+    if (m) return { cents: Math.round(parseFloat(m[1].replace(',', '.')) * 100), idx: m.index, len: m[0].length };
+    re = /(\d+)\s+e\s+(\d{1,2})(?!\d)/g;
+    m = re.exec(norm);
+    if (m && parseInt(m[2], 10) < 100) {
+      var d = m[2].length === 1 ? parseInt(m[2], 10) * 10 : parseInt(m[2], 10);
+      return { cents: parseInt(m[1], 10) * 100 + d, idx: m.index, len: m[0].length };
+    }
+    re = new RegExp(numRe, 'g');
+    var last = null;
+    while ((m = re.exec(norm)) !== null) { last = m; }
+    if (last) return { cents: Math.round(parseFloat(last[1].replace(',', '.')) * 100), idx: last.index, len: last[0].length };
+    return null;
+  }
+
+  function addDays(iso, n) {
+    var p = iso.split('-');
+    var d = new Date(parseInt(p[0], 10), parseInt(p[1], 10) - 1, parseInt(p[2], 10) + n);
+    var mm = String(d.getMonth() + 1).padStart(2, '0');
+    var dd = String(d.getDate()).padStart(2, '0');
+    return d.getFullYear() + '-' + mm + '-' + dd;
+  }
+
+  var OUT_STOP = ['euro', 'eur', 'spesa', 'spese', 'speso', 'pagato', 'pagati', 'ho', 'per', 'con', 'di', 'da', 'il', 'la', 'lo', 'le', 'un', 'una', 'uno', 'in', 'a', 'e', 'del', 'della', 'circa', 'oggi', 'ieri', 'contanti', 'carta', 'cash'];
+
+  function findAccounts(norm, accounts, settings) {
+    var found = [];
+    function add(acc, pos) {
+      for (var i = 0; i < found.length; i++) if (found[i].acc.id === acc.id) return;
+      found.push({ acc: acc, pos: pos });
+    }
+    var pairs = [];
+    accounts.forEach(function (a) {
+      (a.aliases || []).concat([a.name]).forEach(function (al) {
+        var k = strip(al).trim();
+        if (k) pairs.push({ a: a, k: k });
+      });
+    });
+    pairs.sort(function (x, y) { return y.k.length - x.k.length; });
+    var work = norm;
+    pairs.forEach(function (p) {
+      var m = new RegExp('(^|[^a-z0-9])' + escRe(p.k) + '(?![a-z0-9])').exec(work);
+      if (m) {
+        var start = m.index + m[1].length;
+        add(p.a, start);
+        work = work.slice(0, start) + new Array(p.k.length + 1).join('#') + work.slice(start + p.k.length);
+      }
+    });
+    var cardWord = /(^|[^a-z0-9])(carta|bancomat|pos|apple pay|telefono)(?![a-z0-9])/.exec(norm);
+    if (cardWord) {
+      var def = accounts.filter(function (a) { return a.id === settings.defaultAccount; })[0];
+      if (def) add(def, cardWord.index + cardWord[1].length);
+    }
+    found.sort(function (a, b) { return a.pos - b.pos; });
+    return found;
+  }
+
+  function parseEntry(text, ctx) {
+    var settings = ctx.settings, accounts = ctx.accounts, cats = ctx.categories, learn = ctx.learn || {};
+    var today = ctx.today;
+    var raw = String(text || '').trim();
+    var norm = normalize(raw);
+    var res = { type: 'out', cents: 0, cat: null, acc: null, to: null, date: today, est: false, review: false, note: raw };
+
+    if (/(^|[^a-z0-9])altro ?ieri/.test(norm) || /(^|[^a-z0-9])l altro ieri/.test(norm)) res.date = addDays(today, -2);
+    else if (/(^|[^a-z0-9])ieri/.test(norm)) res.date = addDays(today, -1);
+    if (/(^|[^a-z0-9])(circa|piu o meno|stimat|all incirca)/.test(norm)) res.est = true;
+
+    var amt = findAmount(norm);
+    if (amt) res.cents = amt.cents; else res.review = true;
+
+    var accs = findAccounts(norm, accounts, settings);
+    var def = accounts.filter(function (a) { return a.id === settings.defaultAccount; })[0] || accounts[0];
+    var atm = accounts.filter(function (a) { return a.id === settings.atmAccount; })[0] || def;
+    var cash = accounts.filter(function (a) { return a.type === 'cash'; })[0];
+
+    var isWithdraw = /(^|[^a-z0-9])(prelev|ritir)/.test(norm);
+    var isMove = /(^|[^a-z0-9])(versa|ricaric|trasfer|giroconto|gira|sposta|bonifico a)/.test(norm);
+    var isIn = /(^|[^a-z0-9])(stipendio|entrata|incasso|incassat|ricevut|rimbors|regalo ricevuto|accredit|paga |busta paga|guadagn|vendit)/.test(norm + ' ');
+
+    if (isWithdraw && cash) {
+      res.type = 'xfer';
+      var src = accs.filter(function (x) { return x.acc.id !== cash.id; })[0];
+      res.acc = (src ? src.acc : atm).id;
+      res.to = cash.id;
+    } else if (isMove && accs.length >= 1) {
+      res.type = 'xfer';
+      var m = /(?:^|\s)da (.+?) (?:a|su|sul|sulla|in|verso) /.exec(norm);
+      if (accs.length >= 2) {
+        res.acc = accs[0].acc.id;
+        res.to = accs[1].acc.id;
+        if (/(^|\s)(su|sul|sulla|in|verso|a) /.test(norm) && !m) {
+          var pivot = /(^|\s)(su|sul|sulla|in|verso|a) /.exec(norm);
+          var before = accs.filter(function (x) { return x.pos < pivot.index; });
+          var after = accs.filter(function (x) { return x.pos >= pivot.index; });
+          if (before.length && after.length) { res.acc = before[0].acc.id; res.to = after[0].acc.id; }
+        }
+      } else {
+        res.to = accs[0].acc.id;
+        res.acc = (accs[0].acc.id === def.id ? atm : def).id;
+        if (res.acc === res.to) {
+          var other = accounts.filter(function (a) { return a.id !== res.to && a.type === 'bank'; })[0];
+          if (other) res.acc = other.id;
+        }
+      }
+    } else if (isIn) {
+      res.type = 'in';
+      res.acc = (accs[0] ? accs[0].acc : def).id;
+    } else {
+      res.type = 'out';
+      res.acc = (accs[0] ? accs[0].acc : def).id;
+    }
+
+    var list = res.type === 'in' ? cats.in : cats.out;
+    var other = list[list.length - 1];
+    var found = null;
+    if (res.type !== 'xfer') {
+      var words = norm.split(' ');
+      for (var i = 0; i < words.length && !found; i++) {
+        if (learn[words[i]]) {
+          var lc = list.filter(function (c) { return c.id === learn[words[i]]; })[0];
+          if (lc) found = lc;
+        }
+      }
+      if (!found) {
+        for (var j = 0; j < list.length && !found; j++) {
+          if (list[j].keywords && hasKw(norm, list[j].keywords)) found = list[j];
+        }
+      }
+      if (!found) { found = other; res.review = true; }
+      res.cat = found.id;
+    }
+    return res;
+  }
+
+  function learnWords(text, accounts) {
+    var norm = normalize(text);
+    var skip = {};
+    OUT_STOP.forEach(function (w) { skip[w] = 1; });
+    accounts.forEach(function (a) {
+      (a.aliases || []).concat([a.name]).forEach(function (al) { strip(al).split(' ').forEach(function (w) { skip[w] = 1; }); });
+    });
+    return norm.split(' ').filter(function (w) {
+      return w.length >= 4 && /^[a-z]+$/.test(w) && !skip[w];
+    });
+  }
+
+  var api = { parseEntry: parseEntry, normalize: normalize, learnWords: learnWords, addDays: addDays, strip: strip };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  root.SpeseParser = api;
+})(typeof window !== 'undefined' ? window : globalThis);
