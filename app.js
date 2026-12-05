@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  var KEY = 'spese.v1', VERSION = '1.1';
+  var KEY = 'spese.v1', VERSION = '1.2';
   var D = window.SpeseDefaults, P = window.SpeseParser;
   var S, errs = [];
   var ui = { tab: 'oggi', sub: null, month: null, q: '', sheet: null, toast: null, toastT: null };
@@ -251,7 +251,7 @@
     h += '<section class="hero"><div class="hero-top"><div><div class="lab">Spese di oggi</div><div class="big">' + fmt(spToday) + '</div></div><div class="bars" aria-label="Spese degli ultimi 7 giorni">' + bars + '</div></div>';
     h += '<div class="hero-sub"><div><span>Questo mese</span><b>' + fmt(-spMonth) + '</b></div><div><span>Entrate</span><b>' + fmt(inMonth, true) + '</b></div></div></section>';
     h += '<form data-form="quick" class="quick"><input id="qi" name="q" placeholder="Es. caffè 1,50 contanti" autocomplete="off" autocorrect="off" enterkeyhint="send"><button class="send" type="submit" aria-label="Aggiungi"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></form>';
-    var chips = '<button class="chip' + (S.ntfy.warn ? ' warn' : '') + '" data-act="' + (S.ntfy.warn ? 'import' : 'pullnow') + '">' + (S.ntfy.warn ? 'Potrebbero mancare voci · importa dal file' : (ui.pulling ? 'Controllo voci…' : 'Controlla voci dettate')) + '</button>';
+    var chips = S.ntfy.warn ? '<button class="chip warn" data-act="import">Potrebbero mancare voci · importa dal file</button>' : '';
     if (rv) chips += '<button class="chip warn" data-act="goreview">Da rivedere · ' + rv + '</button>';
     if (needCash) chips += '<button class="chip" data-act="cashcheck">Controllo contanti</button>';
     h += '<div class="chips">' + chips + '</div>';
@@ -342,26 +342,24 @@
         '<label>Conto da cui prelevi' + sel('atmAccount', accItems(), S.settings.atmAccount) + '</label>' +
         '<label>Ora del riepilogo serale<input type="time" name="notifTime" value="' + esc(S.settings.notifTime) + '"></label>' +
         '<button class="btn pri" type="submit">Salva</button></form>' +
-        '<div class="dh">Dati</div><div class="chips"><button class="chip" data-act="onboard">Imposta saldi iniziali</button><button class="chip danger" data-act="resetask">Cancella tutti i dati</button></div>';
+        '<div class="dh">Dati</div><div class="chips"><button class="chip danger" data-act="resetask">Cancella tutti i dati</button></div>';
     }
-    if (ui.sub === 'guida') return viewGuida();
     if (ui.sub === 'log') {
       return back() + '<h2>Registro errori</h2><pre class="log">' + esc(errs.length ? errs.join('\n') : 'Nessun errore.') + '</pre><p class="hint">Dati: ' + S.tx.length + ' movimenti · ' + S.accounts.length + ' conti · voci importate: ' + S.imp.length + '</p>';
     }
-    var rv = reviewList().length, done = ['home', 'cmd', 'casella', 'notif', 'quick'].filter(function (k) { return S.checks[k]; }).length;
+    var rv = reviewList().length, th = getTheme();
     function arow(act, id, t, sub, right, warn) { return '<button class="row" data-act="' + act + '"' + (id ? ' data-id="' + id + '"' : '') + '><div class="rl"><div class="rt">' + esc(t) + '</div>' + (sub ? '<div class="rs">' + (warn ? '<span class="dot"></span> ' : '') + esc(sub) + '</div>' : '') + '</div><div class="ra">' + (right || '›') + '</div></button>'; }
-    var th = getTheme();
-    var themeCard = '<div class="dh">Aspetto</div><div class="seg" role="group" aria-label="Tema">' + [['auto', 'Automatico'], ['light', 'Chiaro'], ['dark', 'Scuro']].map(function (k) { return '<button class="segb' + (th === k[0] ? ' on' : '') + '" data-act="theme" data-id="' + k[0] + '">' + k[1] + '</button>'; }).join('') + '</div>';
+    var themeCard = '<div class="seg" role="group" aria-label="Tema">' + [['auto', 'Automatico'], ['light', 'Chiaro'], ['dark', 'Scuro']].map(function (k) { return '<button class="segb' + (th === k[0] ? ' on' : '') + '" data-act="theme" data-id="' + k[0] + '">' + k[1] + '</button>'; }).join('') + '</div>';
     return '<h2>Altro</h2><div class="dh">Inserimento vocale</div><div class="list">' +
       arow('onbopen', '', 'Configurazione guidata', 'Saldi, comando vocale, riepilogo serale') +
-      arow('sub', 'guida', 'Guida ai comandi rapidi', done === 5 ? 'Tutto fatto' : 'Passo ' + (done + 1) + ' di 5') +
       arow('ntfysheet', '', 'Casella voci', syncText().replace(' · potrebbero mancare voci', ''), '›') +
       arow('import', '', 'Importa dal file', S.ntfy.warn ? 'Potrebbero mancare voci' : 'Se una voce non è arrivata', 'Importa', S.ntfy.warn) + '</div>' +
-      '<div class="dh">App</div><div class="list">' +
+      '<div class="dh">Dati</div><div class="list">' +
       arow('sub', 'rivedi', 'Da rivedere', '', String(rv)) +
       arow('sub', 'cat', 'Categorie', '') +
-      arow('sub', 'set', 'Impostazioni', 'Conto predefinito, prelievi, ora del riepilogo') +
-      arow('sub', 'log', 'Registro errori', '') + '</div>' + themeCard + '<p class="hint">Versione ' + VERSION + '</p>';
+      arow('sub', 'set', 'Impostazioni', 'Conti predefiniti, ora del riepilogo') + '</div>' +
+      '<div class="dh">Aspetto</div>' + themeCard +
+      '<div class="foot">Versione ' + VERSION + '</div><div class="chips" style="justify-content:center"><button class="chip" data-act="update">Cerca aggiornamenti</button><button class="chip" data-act="sub" data-id="log">Registro errori</button></div>';
   }
   function back() { return '<button class="backb" data-act="sub" data-id="">‹ Indietro</button>'; }
 
@@ -394,20 +392,6 @@
       '<div class="copy"><code>' + esc(COPY.line) + '</code></div>' +
       '<div class="rs wrap"><ol start="6" style="padding-left:18px;margin:8px 0"><li>Aggiungi al file: spese.txt, nuova riga.</li><li>Ottieni contenuto di URL: indirizzo della casella, metodo POST, corpo = quel testo.</li></ol></div></details>';
   }
-  function viewGuida() {
-    var time = S.settings.notifTime || '21:00';
-    function step(key, n, title, inner) {
-      return '<div class="step"><input type="checkbox" aria-label="Fatto" data-check="' + key + '"' + (S.checks[key] ? ' checked' : '') + '><div style="min-width:0;flex:1"><div class="rt">' + n + '. ' + esc(title) + '</div>' + inner + '</div></div>';
-    }
-    var h = back() + '<h2>Guida alla configurazione</h2><p class="hint">Spunta ogni passo quando è fatto.</p>';
-    h += step('home', 1, 'Aggiungi l’app alla Home', p('In Safari apri questa pagina, tocca Condividi e poi “Aggiungi alla schermata Home”. Aprila sempre da quell’icona.') + '<div class="copy"><code>' + esc(homeLink()) + '</code><button type="button" class="chip" data-act="copytxt" data-id="link">Copia link</button></div>');
-    h += step('cmd', 2, 'Crea il comando Spese', cmdInner());
-    h += step('casella', 3, 'Controlla la casella voci', p('È l’indirizzo dove il comando manda le voci. Salvane una copia in Note, ti serve se un giorno reinstalli l’app.') + '<div class="copy"><code>' + esc(ntfyUrl()) + '</code><button type="button" class="chip" data-act="copytxt" data-id="url">Copia</button></div><div class="copy"><button type="button" class="chip" data-act="ntfysheet">Apri casella voci</button></div>');
-    h += step('notif', 4, 'Riepilogo serale alle ' + time, p('In Comandi apri Automazione, tocca +, scegli “Ora del giorno” e imposta ' + esc(time) + ' ogni giorno, “Esegui subito”. Aggiungi l’azione “Mostra notifica” con il testo: Hai registrato tutto oggi? Manca qualcosa?') + '<div class="copy"><button type="button" class="chip" data-act="sub" data-id="set">Cambia orario</button></div>');
-    h += step('quick', 5, 'Accessi rapidi', p('Tasto Azione → Comandi → Spese. Per Siri: “Ehi Siri, esegui Spese”. Nella schermata di blocco puoi aggiungere il comando come pulsante.'));
-    return h;
-  }
-
   var ONB_N = 6;
   function liquidAcc(a) { return a.type === 'cash' || a.type === 'bank'; }
   function onbFields(list, hint) {
@@ -590,6 +574,15 @@
     var act = el.getAttribute('data-act'), id = el.getAttribute('data-id');
     if (act === 'ovclose') { if (e.target === el) closeSheet(); return; }
     if (act === 'closesheet') { closeSheet(); return; }
+    if (act === 'update') {
+      toast('Cerco aggiornamenti…');
+      var files = ['index.html', 'app.js', 'parser.js', 'defaults.js', 'sw.js'], go = function () { location.reload(); };
+      Promise.all(files.map(function (f) { return fetch(f, { cache: 'reload' }); }))
+        .then(function () { return navigator.serviceWorker ? navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); }) : 0; })
+        .then(function () { return window.caches ? caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }) : 0; })
+        .then(go, function () { toast('Nessuna rete: riprova più tardi'); });
+      return;
+    }
     if (act === 'theme') { try { if (id === 'auto') localStorage.removeItem('spese.theme'); else localStorage.setItem('spese.theme', id); } catch (x) {} applyTheme(getTheme()); render(); return; }
     if (act === 'onbnext') { onbSave(); if (ui.onb.step >= ONB_N - 1) { onbClose(); } else { ui.onb.step++; renderOnb(); } return; }
     if (act === 'onbback') { onbSave(); ui.onb.step = Math.max(0, ui.onb.step - 1); renderOnb(); return; }
