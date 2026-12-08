@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  var KEY = 'spese.v1', VERSION = '1.4';
+  var KEY = 'spese.v1', VERSION = '1.5';
   var D = window.SpeseDefaults, P = window.SpeseParser;
   var S, errs = [];
   var ui = { tab: 'oggi', sub: null, month: null, q: '', sheet: null, toast: null, toastT: null };
@@ -12,6 +12,8 @@
 
 
   var IC = {
+    eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+    eyeoff: '<path d="M3 3l18 18"/><path d="M6.6 6.6A16.7 16.7 0 0 0 2 12s3.6 7 10 7c1.7 0 3.2-.4 4.5-1M10.6 5.1A10.4 10.4 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.2M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
     cart: '<circle cx="9" cy="19" r="1.4"/><circle cx="17" cy="19" r="1.4"/><path d="M3 4h2l2.4 10.2a1 1 0 0 0 1 .8h8.2a1 1 0 0 0 1-.8L19 8H6"/>',
     cup: '<path d="M5 9h11v5a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4V9z"/><path d="M16 10h1.5a2 2 0 0 1 0 4H16"/><path d="M8 3v3M12 3v3"/>',
     car: '<path d="M5.5 15l1.4-4.4a2 2 0 0 1 1.9-1.4h6.4a2 2 0 0 1 1.9 1.4L18.5 15"/><rect x="3" y="15" width="18" height="4" rx="1.5"/><path d="M7 19v1.5M17 19v1.5"/>',
@@ -55,6 +57,12 @@
   function nowT() { var d = new Date(); return pad(d.getHours()) + ':' + pad(d.getMinutes()); }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function uid() { return 'x' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+  function isHidden() { try { return localStorage.getItem('spese.hide') === '1'; } catch (e) { return false; } }
+  function tot(c, sign) { return isHidden() ? '••••' : fmt(c, sign); }
+  function toprow(label) {
+    var hd = isHidden();
+    return '<div class="toprow"><div class="date">' + esc(label) + '</div><button class="eye" data-act="hide" aria-pressed="' + hd + '" aria-label="' + (hd ? 'Mostra i totali' : 'Nascondi i totali') + '">' + icon(hd ? 'eyeoff' : 'eye', 22) + '</button></div>';
+  }
   function fmt(c, sign) {
     var v = (Math.abs(c) / 100).toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     return (c < 0 ? '−' : (sign ? '+' : '')) + v + ' €';
@@ -244,12 +252,12 @@
     var cashAcc = S.accounts.filter(function (a) { return a.type === 'cash'; })[0];
     var needCash = cashAcc && (!S.lastCash || (Date.now() - S.lastCash) > 14 * 86400000) && S.tx.length > 5;
     var days = last7(), mx = Math.max.apply(null, days.map(function (x) { return x.v; }).concat([1]));
-    var bars = days.map(function (x, i) { return '<div class="bar' + (i === 6 ? ' now' : '') + '"><i style="height:' + Math.max(4, Math.round(x.v / mx * 46)) + 'px"></i><span>' + wd(x.d) + '</span></div>'; }).join('');
+    var bars = days.map(function (x, i) { return '<div class="bar' + (i === 6 ? ' now' : '') + '"><i style="height:' + (isHidden() ? 14 : Math.max(4, Math.round(x.v / mx * 46))) + 'px"></i><span>' + wd(x.d) + '</span></div>'; }).join('');
     var dl = new Date().toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
     dl = dl.charAt(0).toUpperCase() + dl.slice(1);
-    var h = '<div class="date">' + esc(dl) + '</div>';
-    h += '<section class="hero"><div class="hero-top"><div><div class="lab">Spese di oggi</div><div class="big">' + fmt(spToday) + '</div></div><div class="bars" aria-label="Spese degli ultimi 7 giorni">' + bars + '</div></div>';
-    h += '<div class="hero-sub"><div><span>Questo mese</span><b>' + fmt(-spMonth) + '</b></div><div><span>Entrate</span><b>' + fmt(inMonth, true) + '</b></div></div></section>';
+    var h = toprow(dl);
+    h += '<section class="hero"><div class="hero-top"><div><div class="lab">Spese di oggi</div><div class="big">' + tot(spToday) + '</div></div><div class="bars" aria-label="Spese degli ultimi 7 giorni">' + bars + '</div></div>';
+    h += '<div class="hero-sub"><div><span>Questo mese</span><b>' + tot(-spMonth) + '</b></div><div><span>Entrate</span><b>' + tot(inMonth, true) + '</b></div></div></section>';
     h += '<form data-form="quick" class="quick"><input id="qi" name="q" placeholder="Es. caffè 1,50 contanti" autocomplete="off" autocorrect="off" enterkeyhint="send"><button class="send" type="submit" aria-label="Aggiungi"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></form>';
     var chips = S.ntfy.warn ? '<button class="chip warn" data-act="import">Potrebbero mancare voci · importa dal file</button>' : '';
     if (rv) chips += '<button class="chip warn" data-act="goreview">Da rivedere · ' + rv + '</button>';
@@ -275,15 +283,15 @@
     }).sort(function (a, b) { return (b.d + (b.t || '')).localeCompare(a.d + (a.t || '')); });
     var sp = list.reduce(function (s, t) { return t.type === 'out' ? s + t.c : s; }, 0);
     var inc = list.reduce(function (s, t) { return t.type === 'in' ? s + t.c : s; }, 0);
-    var h = '<div class="mnav"><button class="icon" data-act="mprev" aria-label="Mese precedente">‹</button><div class="mt">' + esc(monthLabel(ui.month)) + '</div><button class="icon" data-act="mnext" aria-label="Mese successivo">›</button></div>';
-    h += '<div class="two"><div class="mini"><div class="lab">Spese</div><div class="mv neg">' + fmt(-sp) + '</div></div><div class="mini"><div class="lab">Entrate</div><div class="mv pos">' + fmt(inc, true) + '</div></div></div>';
+    var h = toprow('Movimenti') + '<div class="mnav"><button class="icon" data-act="mprev" aria-label="Mese precedente">‹</button><div class="mt">' + esc(monthLabel(ui.month)) + '</div><button class="icon" data-act="mnext" aria-label="Mese successivo">›</button></div>';
+    h += '<div class="two"><div class="mini"><div class="lab">Spese</div><div class="mv neg">' + tot(-sp) + '</div></div><div class="mini"><div class="lab">Entrate</div><div class="mv pos">' + tot(inc, true) + '</div></div></div>';
     var by = {};
     list.forEach(function (t) { if (t.type === 'out') by[t.cat] = (by[t.cat] || 0) + t.c; });
     var rows = Object.keys(by).map(function (k) { return [k, by[k]]; }).sort(function (a, b) { return b[1] - a[1]; }).slice(0, 6);
     if (rows.length && !q) {
       h += '<div class="sh">Dove vanno i soldi</div><div class="card cats">' + rows.map(function (r) {
         var l = catLook(r[0]), w = Math.round(r[1] / rows[0][1] * 100), pc = sp ? Math.round(r[1] / sp * 100) : 0;
-        return '<div class="cb"><div class="cbt"><span>' + esc(cat(r[0]).name) + '</span><span>' + fmt(r[1]) + ' <em>' + pc + '%</em></span></div><div class="cbb"><i style="width:' + w + '%;background:' + l[1] + '"></i></div></div>';
+        return '<div class="cb"><div class="cbt"><span>' + esc(cat(r[0]).name) + '</span><span>' + tot(r[1]) + ' <em>' + (isHidden() ? '' : pc + '%') + '</em></span></div><div class="cbb"><i style="width:' + w + '%;background:' + l[1] + '"></i></div></div>';
       }).join('') + '</div>';
     }
     h += '<input class="search" data-input="search" placeholder="Cerca nei movimenti" value="' + esc(ui.q) + '">';
@@ -303,13 +311,13 @@
       if (a.type === 'invest' || a.type === 'pension') inv += v; else liq += v;
     });
     var groups = [['Liquidità', ['cash', 'bank', 'other']], ['Investimenti e fondi', ['invest', 'pension']]];
-    var h = '<div class="date">I tuoi soldi</div><section class="hero"><div class="lab">Patrimonio totale</div><div class="big">' + fmt(total) + '</div><div class="hero-sub"><div><span>Liquidità</span><b>' + fmt(liq) + '</b></div><div><span>Investimenti e fondi</span><b>' + fmt(inv) + '</b></div></div></section>';
+    var h = toprow('I tuoi soldi') + '<section class="hero"><div class="lab">Patrimonio totale</div><div class="big">' + tot(total) + '</div><div class="hero-sub"><div><span>Liquidità</span><b>' + tot(liq) + '</b></div><div><span>Investimenti e fondi</span><b>' + tot(inv) + '</b></div></div></section>';
     groups.forEach(function (g) {
       var accs = S.accounts.filter(function (a) { return g[1].indexOf(a.type) > -1; });
       if (!accs.length) return;
       h += '<div class="sh">' + g[0] + '</div><div class="list">';
       accs.forEach(function (a) {
-        h += '<button class="row" data-act="acc" data-id="' + a.id + '">' + badge(ACCLOOK[a.type] || ACCLOOK.other) + '<div class="rl"><div class="rt">' + esc(a.name) + '</div><div class="rs">' + TYPES[a.type] + '</div></div><div class="ra">' + fmt(b[a.id] || 0) + '</div></button>';
+        h += '<button class="row" data-act="acc" data-id="' + a.id + '">' + badge(ACCLOOK[a.type] || ACCLOOK.other) + '<div class="rl"><div class="rt">' + esc(a.name) + '</div><div class="rs">' + TYPES[a.type] + '</div></div><div class="ra">' + tot(b[a.id] || 0) + '</div></button>';
       });
       h += '</div>';
     });
@@ -477,8 +485,8 @@
         '<div class="btns"><button class="btn pri" type="submit">Salva</button>' + (s.id ? '<button class="btn danger" type="button" data-act="deltx" data-id="' + s.id + '">Elimina</button>' : '') + '</div></form>';
     } else if (s.kind === 'acc') {
       var a = acc(s.id), bal = balances()[a.id] || 0;
-      body = '<h3>' + esc(a.name) + '</h3><form data-form="bal"><label>' + (a.type === 'cash' ? 'Quanti soldi hai adesso?' : 'Saldo attuale') + '<input name="bal" inputmode="decimal" value="' + esc(moneyInput(bal)) + '" autocomplete="off"></label>' +
-        '<p class="hint">' + (a.type === 'cash' ? 'La differenza con il saldo calcolato (' + fmt(bal) + ') si registra come spesa “non registrata”.' : 'La differenza con il saldo calcolato (' + fmt(bal) + ') si registra come aggiornamento.') + '</p>' +
+      body = '<h3>' + esc(a.name) + '</h3><form data-form="bal"><label>' + (a.type === 'cash' ? 'Quanti soldi hai adesso?' : 'Saldo attuale') + '<input name="bal" inputmode="decimal" value="' + (isHidden() ? '' : esc(moneyInput(bal))) + '" placeholder="' + (isHidden() ? 'Totali nascosti: scrivi il nuovo saldo' : '') + '" autocomplete="off"></label>' +
+        '<p class="hint">' + (a.type === 'cash' ? 'La differenza con il saldo calcolato (' + tot(bal) + ') si registra come spesa “non registrata”.' : 'La differenza con il saldo calcolato (' + tot(bal) + ') si registra come aggiornamento.') + '</p>' +
         '<div class="btns"><button class="btn pri" type="submit">Aggiorna saldo</button><button class="btn" type="button" data-act="editacc" data-id="' + a.id + '">Modifica conto</button></div></form>';
     } else if (s.kind === 'accedit') {
       var ea = s.id ? acc(s.id) : { name: '', type: 'bank', opening: 0, aliases: [] };
@@ -587,6 +595,7 @@
         .then(go, function () { toast('Nessuna rete: riprova più tardi'); });
       return;
     }
+    if (act === 'hide') { try { if (isHidden()) localStorage.removeItem('spese.hide'); else localStorage.setItem('spese.hide', '1'); } catch (x) {} render(); return; }
     if (act === 'theme') { try { if (id === 'auto') localStorage.removeItem('spese.theme'); else localStorage.setItem('spese.theme', id); } catch (x) {} applyTheme(getTheme()); render(); return; }
     if (act === 'onbnext') { onbSave(); if (ui.onb.step >= ONB_N - 1) { onbClose(); } else { ui.onb.step++; renderOnb(); } return; }
     if (act === 'onbback') { onbSave(); ui.onb.step = Math.max(0, ui.onb.step - 1); renderOnb(); return; }
@@ -663,7 +672,7 @@
         }
       }
       if (a.type === 'cash') S.lastCash = Date.now();
-      save(); closeSheet(); toast(diff === 0 ? 'Saldo già corretto' : 'Saldo aggiornato (' + fmt(diff, true) + ')'); render(); return;
+      save(); closeSheet(); toast(diff === 0 ? 'Saldo già corretto' : 'Saldo aggiornato' + (isHidden() ? '' : ' (' + fmt(diff, true) + ')')); render(); return;
     }
     if (name === 'accedit') {
       var nm = String(fd.get('name') || '').trim();
