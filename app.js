@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  var KEY = 'spese.v1', VERSION = '1.7';
+  var KEY = 'spese.v1', VERSION = '1.8';
   var D = window.SpeseDefaults, P = window.SpeseParser;
   var S, errs = [];
   var ui = { tab: 'oggi', sub: null, month: null, q: '', sheet: null, toast: null, toastT: null };
@@ -60,6 +60,91 @@
   function uid() { return 'x' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
   function isHidden() { try { return localStorage.getItem('spese.hide') === '1'; } catch (e) { return false; } }
   function tot(c, sign) { return isHidden() ? '••••' : fmt(c, sign); }
+  // totali vivi: scorrono dal valore visto l'ultima volta a quello nuovo, verdi se va meglio e rossi se va peggio
+  var DUR = 900;
+  var anim = { seen: {}, tw: {}, known: {}, fresh: {}, view: null, raf: null, toast: null };
+  // good = 1 se crescere è un bene, -1 se crescere è un male (spese mostrate in positivo)
+  function num(key, c, sign, good) {
+    if (isHidden()) return tot(c, sign);
+    return '<span class="num" data-k="' + esc(key) + '" data-v="' + c + '" data-s="' + (sign ? 1 : 0) + '" data-g="' + (good || 1) + '">' + fmt(c, sign) + '</span>';
+  }
+  function calm() { return !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); }
+  function clearDeltas() { document.querySelectorAll('.delta').forEach(function (d) { d.remove(); }); }
+  function showDelta(el, diff, up) {
+    var r = el.getBoundingClientRect();
+    if (!r.width || r.bottom < 0 || r.top > window.innerHeight) return;
+    var k = el.getAttribute('data-k');
+    document.querySelectorAll('.delta').forEach(function (x) { if (x.getAttribute('data-for') === k) x.remove(); });
+    var d = document.createElement('div');
+    d.setAttribute('data-for', k);
+    d.className = 'delta ' + (up ? 'up' : 'down');
+    d.setAttribute('aria-hidden', 'true');
+    d.textContent = fmt(diff, true);
+    document.body.appendChild(d);
+    // accanto all'etichetta del totale, o a sinistra dell'importo nelle righe: non copre scritte
+    var row = el.closest('.ra'), lab = !row && el.parentNode.previousElementSibling, x, y;
+    if (lab) {
+      var range = document.createRange(); range.selectNodeContents(lab);
+      var l = range.getBoundingClientRect(); x = l.right + 8; y = l.top + l.height / 2;
+    } else { x = r.left - d.offsetWidth - 8; y = r.top + r.height / 2; }
+    d.style.left = Math.max(8, Math.min(x, window.innerWidth - d.offsetWidth - 8)) + 'px';
+    d.style.top = (y - d.offsetHeight / 2) + 'px';
+    setTimeout(function () { d.remove(); }, 1800);
+  }
+  function current(w, now) {
+    var p = Math.min(1, (now - w.t0) / DUR);
+    return Math.round(w.from + (w.to - w.from) * (1 - Math.pow(1 - p, 3)));
+  }
+  function paint() {
+    anim.raf = null;
+    if (isHidden()) { anim.tw = {}; return; }
+    var now = Date.now(), live = false;
+    document.querySelectorAll('.num').forEach(function (el) {
+      var w = anim.tw[el.getAttribute('data-k')];
+      if (!w) return;
+      var done = now - w.t0 >= DUR;
+      el.textContent = fmt(done ? w.to : current(w, now), el.getAttribute('data-s') === '1');
+      el.classList.toggle('up', !done && w.up);
+      el.classList.toggle('down', !done && !w.up);
+    });
+    Object.keys(anim.tw).forEach(function (k) { if (now - anim.tw[k].t0 >= DUR) delete anim.tw[k]; else live = true; });
+    if (live) anim.raf = requestAnimationFrame(paint);
+  }
+  function animateNums() {
+    if (isHidden()) { anim.tw = {}; clearDeltas(); return; }
+    // sotto un foglio aperto resta il valore vecchio: il movimento si vede alla chiusura
+    var covered = !!(ui.sheet || ui.onb), now = Date.now();
+    document.querySelectorAll('#view .num').forEach(function (el) {
+      var k = el.getAttribute('data-k'), v = +el.getAttribute('data-v'), s = el.getAttribute('data-s') === '1';
+      var old = anim.seen[k];
+      if (old === undefined) { anim.seen[k] = v; return; }
+      if (covered) { if (old !== v) el.textContent = fmt(old, s); return; }
+      if (old === v) return;
+      anim.seen[k] = v;
+      if (calm()) { delete anim.tw[k]; return; }
+      var from = anim.tw[k] ? current(anim.tw[k], now) : old;
+      var up = (v - old) * +el.getAttribute('data-g') > 0;
+      anim.tw[k] = { from: from, to: v, t0: now, up: up };
+      showDelta(el, v - old, up);
+      setTimeout(paint, DUR + 60);
+    });
+    if (anim.raf) cancelAnimationFrame(anim.raf);
+    paint();
+  }
+  function seedNums() {
+    var b = balances(), total = 0, inv = 0;
+    S.accounts.forEach(function (a) { var v = b[a.id] || 0; total += v; if (a.type === 'invest' || a.type === 'pension') inv += v; anim.seen['acc:' + a.id] = v; });
+    anim.seen.tot = total; anim.seen.inv = inv; anim.seen.liq = total - inv;
+    S.tx.forEach(function (t) { anim.known[t.id] = 1; });
+  }
+  // le voci appena registrate si illuminano per un attimo
+  function markFresh() {
+    if (ui.sheet || ui.onb) return;
+    var now = Date.now();
+    S.tx.forEach(function (t) { if (!anim.known[t.id]) { anim.known[t.id] = 1; anim.fresh[t.id] = now + 1600; } });
+    document.querySelectorAll('#view .row[data-act=edit]').forEach(function (r) { if (anim.fresh[r.getAttribute('data-id')] > now) r.classList.add('fresh'); });
+  }
+
   function toprow(label) {
     var hd = isHidden();
     return '<div class="toprow"><div class="date">' + esc(label) + '</div><button class="eye" data-act="hide" aria-pressed="' + hd + '" aria-label="' + (hd ? 'Mostra i totali' : 'Nascondi i totali') + '">' + icon(hd ? 'eyeoff' : 'eye', 22) + '</button></div>';
@@ -273,7 +358,8 @@
     var el = document.getElementById('toast');
     if (!el) return;
     if (!ui.toast) { el.innerHTML = ''; return; }
-    el.innerHTML = '<div class="toast"><span>' + esc(ui.toast.msg) + '</span>' + (ui.toast.undo ? '<button data-act="undo" data-id="' + ui.toast.undo + '">Annulla</button>' : '') + '</div>';
+    var isNew = ui.toast !== anim.toast; anim.toast = ui.toast;
+    el.innerHTML = '<div class="toast' + (isNew ? ' in' : '') + '"><span>' + esc(ui.toast.msg) + '</span>' + (ui.toast.undo ? '<button data-act="undo" data-id="' + ui.toast.undo + '">Annulla</button>' : '') + '</div>';
   }
 
   function dayLabel(iso) {
@@ -314,8 +400,8 @@
     var dl = new Date().toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
     dl = dl.charAt(0).toUpperCase() + dl.slice(1);
     var h = toprow(dl);
-    h += '<section class="hero"><div class="hero-top"><div><div class="lab">Spese di oggi</div><div class="big">' + tot(spToday) + '</div></div><div class="bars" aria-label="Spese degli ultimi 7 giorni">' + bars + '</div></div>';
-    h += '<div class="hero-sub"><div><span>Questo mese</span><b>' + tot(-spMonth) + '</b></div><div><span>Entrate</span><b>' + tot(inMonth, true) + '</b></div></div></section>';
+    h += '<section class="hero"><div class="hero-top"><div><div class="lab">Spese di oggi</div><div class="big">' + num('day:' + td, spToday, false, -1) + '</div></div><div class="bars" aria-label="Spese degli ultimi 7 giorni">' + bars + '</div></div>';
+    h += '<div class="hero-sub"><div><span>Questo mese</span><b>' + num('month:' + mo, -spMonth) + '</b></div><div><span>Entrate</span><b>' + num('in:' + mo, inMonth, true) + '</b></div></div></section>';
     h += '<form data-form="quick" class="quick"><input id="qi" name="q" placeholder="Es. caffè 1,50 contanti" autocomplete="off" autocorrect="off" enterkeyhint="send"><button class="send" type="submit" aria-label="Aggiungi"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></form>';
     var chips = S.ntfy.warn ? '<button class="chip warn" data-act="import">Potrebbero mancare voci · importa dal file</button>' : '';
     if (rv) chips += '<button class="chip warn" data-act="goreview">Da rivedere · ' + rv + '</button>';
@@ -342,7 +428,7 @@
     var sp = list.reduce(function (s, t) { return t.type === 'out' ? s + t.c : s; }, 0);
     var inc = list.reduce(function (s, t) { return t.type === 'in' ? s + t.c : s; }, 0);
     var h = toprow('Movimenti') + '<div class="mnav"><button class="icon" data-act="mprev" aria-label="Mese precedente">‹</button><div class="mt">' + esc(monthLabel(ui.month)) + '</div><button class="icon" data-act="mnext" aria-label="Mese successivo">›</button></div>';
-    h += '<div class="two"><div class="mini"><div class="lab">Spese</div><div class="mv neg">' + tot(-sp) + '</div></div><div class="mini"><div class="lab">Entrate</div><div class="mv pos">' + tot(inc, true) + '</div></div></div>';
+    h += '<div class="two"><div class="mini"><div class="lab">Spese</div><div class="mv neg">' + num('msp:' + ui.month + ':' + q, -sp) + '</div></div><div class="mini"><div class="lab">Entrate</div><div class="mv pos">' + num('min:' + ui.month + ':' + q, inc, true) + '</div></div></div>';
     var by = {};
     list.forEach(function (t) { if (t.type === 'out') by[t.cat] = (by[t.cat] || 0) + t.c; });
     var rows = Object.keys(by).map(function (k) { return [k, by[k]]; }).sort(function (a, b) { return b[1] - a[1]; }).slice(0, 6);
@@ -352,6 +438,8 @@
         return '<div class="cb"><div class="cbt"><span>' + esc(cat(r[0]).name) + '</span><span>' + tot(r[1]) + ' <em>' + (isHidden() ? '' : pc + '%') + '</em></span></div><div class="cbb"><i style="width:' + w + '%;background:' + l[1] + '"></i></div></div>';
       }).join('') + '</div>';
     }
+    var waiting = S.rec.filter(function (r) { return !S.tx.some(function (t) { return t.rid === r.id; }); }).sort(function (a, b) { return a.next.localeCompare(b.next); });
+    if (waiting.length && !q) h += '<div class="sh">Ricorrenti in arrivo</div><div class="list">' + waiting.map(recRow).join('') + '</div>';
     h += '<input class="search" data-input="search" placeholder="Cerca nei movimenti" value="' + esc(ui.q) + '">';
     if (!list.length) return h + '<p class="empty">Nessun movimento in questo mese.</p>';
     var cur = '';
@@ -369,13 +457,13 @@
       if (a.type === 'invest' || a.type === 'pension') inv += v; else liq += v;
     });
     var groups = [['Liquidità', ['cash', 'bank', 'other']], ['Investimenti e fondi', ['invest', 'pension']]];
-    var h = toprow('I tuoi soldi') + '<section class="hero"><div class="lab">Patrimonio totale</div><div class="big">' + tot(total) + '</div><div class="hero-sub"><div><span>Liquidità</span><b>' + tot(liq) + '</b></div><div><span>Investimenti e fondi</span><b>' + tot(inv) + '</b></div></div></section>';
+    var h = toprow('I tuoi soldi') + '<section class="hero"><div class="lab">Patrimonio totale</div><div class="big">' + num('tot', total) + '</div><div class="hero-sub"><div><span>Liquidità</span><b>' + num('liq', liq) + '</b></div><div><span>Investimenti e fondi</span><b>' + num('inv', inv) + '</b></div></div></section>';
     groups.forEach(function (g) {
       var accs = S.accounts.filter(function (a) { return g[1].indexOf(a.type) > -1; });
       if (!accs.length) return;
       h += '<div class="sh">' + g[0] + '</div><div class="list">';
       accs.forEach(function (a) {
-        h += '<button class="row" data-act="acc" data-id="' + a.id + '">' + badge(ACCLOOK[a.type] || ACCLOOK.other) + '<div class="rl"><div class="rt">' + esc(a.name) + '</div><div class="rs">' + TYPES[a.type] + '</div></div><div class="ra">' + tot(b[a.id] || 0) + '</div></button>';
+        h += '<button class="row" data-act="acc" data-id="' + a.id + '">' + badge(ACCLOOK[a.type] || ACCLOOK.other) + '<div class="rl"><div class="rt">' + esc(a.name) + '</div><div class="rs">' + TYPES[a.type] + '</div></div><div class="ra">' + num('acc:' + a.id, b[a.id] || 0) + '</div></button>';
       });
       h += '</div>';
     });
@@ -393,11 +481,6 @@
       return back() + '<h2>Conti</h2><p class="hint">Tocca un conto per cambiarne nome, tipo e parole con cui lo riconosci.</p><div class="list">' +
         S.accounts.map(function (a) { return '<button class="row" data-act="editacc" data-id="' + a.id + '"><div class="rl"><div class="rt">' + esc(a.name) + '</div><div class="rs">' + esc(TYPES[a.type] || 'Altro') + '</div></div><div class="ra">›</div></button>'; }).join('') +
         '</div><div class="chips"><button class="chip" data-act="newacc">+ Nuovo conto</button></div>';
-    }
-    if (ui.sub === 'rec') {
-      var rh = back() + '<h2>Ricorrenti</h2><p class="hint">Alla scadenza vengono registrate da sole e scalate dal conto scelto, quando apri l’app. Vale anche per le entrate fisse e gli spostamenti tra conti.</p><p class="hint">Puoi anche dettarle: «affitto 600 ogni 5 del mese dal conto corrente».</p>';
-      rh += S.rec.length ? '<div class="list">' + S.rec.slice().sort(function (a, b) { return a.next.localeCompare(b.next); }).map(recRow).join('') + '</div>' : '<p class="empty">Nessuna ricorrenza.</p>';
-      return rh + '<div class="chips"><button class="chip" data-act="newrec">+ Nuova ricorrente</button></div>';
     }
     if (ui.sub === 'cat') {
       var h = back() + '<h2>Categorie</h2><p class="hint">Le parole chiave servono a riconoscere la categoria da una frase. Quelle che correggi vengono imparate da sole.</p>';
@@ -430,7 +513,6 @@
       '<div class="dh">Dati</div><div class="list">' +
       arow('sub', 'conti', 'Conti', String(S.accounts.length) + ' conti · aggiungi o modifica') +
       arow('sub', 'cat', 'Categorie', '') +
-      arow('sub', 'rec', 'Ricorrenti', S.rec.length ? S.rec.length + (S.rec.length === 1 ? ' impostata' : ' impostate') : 'Affitto, abbonamenti, stipendio, versamenti') +
       arow('sub', 'set', 'Impostazioni', 'Conti predefiniti, ora del riepilogo') + '</div>' +
       '<div class="dh">Aspetto</div>' + themeCard +
       '<div class="foot">Versione ' + VERSION + '</div><div class="chips" style="justify-content:center"><button class="chip" data-act="update">Cerca aggiornamenti</button><button class="chip" data-act="sub" data-id="log">Registro errori</button></div>';
@@ -543,17 +625,23 @@
     var v = document.getElementById('view');
     var html = ui.tab === 'oggi' ? viewOggi() : ui.tab === 'mov' ? viewMov() : ui.tab === 'conti' ? viewConti() : viewAltro();
     var scroll = window.scrollY;
+    var key = ui.tab + '|' + (ui.sub || '') + '|' + (ui.tab === 'mov' ? ui.month : '');
+    var entering = key !== anim.view;
+    if (entering) { anim.view = key; clearDeltas(); }
+    v.classList.toggle('enter', entering);
     v.innerHTML = html;
     document.querySelectorAll('.tabbar button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-tab') === ui.tab); });
     renderSheet(); renderToast(); renderBadge();
     window.scrollTo(0, scroll);
+    markFresh(); animateNums();
   }
 
-  function closeSheet() { ui.sheet = null; renderSheet(); }
+  function closeSheet() { ui.sheet = null; renderSheet(); markFresh(); animateNums(); }
 
   function renderSheet() {
     var root = document.getElementById('sheet'), s = ui.sheet;
     if (!s) { root.innerHTML = ''; return; }
+    var opening = !root.innerHTML;
     var body = '';
     if (s.kind === 'tx') {
       var t = s.draft || S.tx.filter(function (x) { return x.id === s.id; })[0];
@@ -569,8 +657,10 @@
         '<label>' + (type === 'xfer' ? 'Da' : 'Conto') + sel('acc', accItems(), t.acc) + '</label>' +
         (type === 'xfer' ? '<label>A' + sel('to', accItems(), t.to || t.acc) + '</label>' : '') +
         '<label>Data<input type="date" name="d" value="' + esc(t.d) + '"></label>' +
+        (s.id ? '' : '<label>Si ripete' + sel('freq', [['', 'No']].concat(Object.keys(FREQ).map(function (k) { return [k, FREQ[k]]; })), t.freq || '') + '</label>') +
         '<label>Nota<input name="note" value="' + esc(t.note || '') + '" autocomplete="off"></label>' +
-        '<div class="btns"><button class="btn pri" type="submit">Salva</button>' + (s.id ? '<button class="btn danger" type="button" data-act="deltx" data-id="' + s.id + '">Elimina</button>' : '') + '</div></form>';
+        '<div class="btns"><button class="btn pri" type="submit">Salva</button>' + (s.id ? '<button class="btn danger" type="button" data-act="deltx" data-id="' + s.id + '">Elimina</button>' : '') + '</div>' +
+        (S.rec.some(function (r) { return r.id === t.rid; }) ? '<div class="btns"><button class="btn" type="button" data-act="editrec" data-id="' + t.rid + '">Gestisci ricorrenza</button></div>' : '') + '</form>';
     } else if (s.kind === 'rec') {
       var r = s.draft || S.rec.filter(function (x) { return x.id === s.id; })[0];
       if (!r) { closeSheet(); return; }
@@ -615,7 +705,7 @@
       var nl = s.ids.map(function (i) { return S.tx.filter(function (x) { return x.id === i; })[0]; }).filter(Boolean);
       var anyRev = nl.some(function (x) { return x.review; });
       var nr = S.rec.filter(function (r) { return (s.recs || []).indexOf(r.id) > -1; });
-      body = '<h3>' + (s.rec ? (nl.length === 1 ? '1 voce ricorrente registrata' : nl.length + ' voci ricorrenti registrate') : (!nl.length && nr.length ? (nr.length === 1 ? 'Nuova ricorrenza' : nr.length + ' nuove ricorrenze') : nl.length === 1 ? '1 nuova voce' : nl.length + ' nuove voci')) + '</h3><p class="hint">Già salvate. Toccane una per correggerla o eliminarla.' + (anyRev ? ' Quelle col punto giallo vanno controllate.' : '') + (nr.length ? ' Controlla anche le ricorrenze: le trovi poi in Altro → Ricorrenti.' : '') + '</p>' +
+      body = '<h3>' + (s.rec ? (nl.length === 1 ? '1 voce ricorrente registrata' : nl.length + ' voci ricorrenti registrate') : (!nl.length && nr.length ? (nr.length === 1 ? 'Nuova ricorrenza' : nr.length + ' nuove ricorrenze') : nl.length === 1 ? '1 nuova voce' : nl.length + ' nuove voci')) + '</h3><p class="hint">Già salvate. Toccane una per correggerla o eliminarla.' + (anyRev ? ' Quelle col punto giallo vanno controllate.' : '') + (nr.length ? ' Controlla anche le ricorrenze.' : '') + '</p>' +
         (nl.length ? '<div class="list">' + nl.map(txRow).join('') + '</div>' : nr.length ? '' : '<p class="empty">Tutte eliminate.</p>') +
         (nr.length ? '<div class="sh">Ricorrenze</div><div class="list">' + nr.map(recRow).join('') + '</div>' : '') +
         '<div class="btns"><button class="btn pri" data-act="closesheet">Ok</button></div>';
@@ -630,13 +720,13 @@
     } else if (s.kind === 'reset') {
       body = '<h3>Cancellare tutto?</h3><p class="hint">Conti, movimenti e categorie tornano come all’inizio. Non si può annullare.</p><div class="btns"><button class="btn danger" data-act="reset">Cancella tutto</button><button class="btn" data-act="closesheet">Annulla</button></div>';
     }
-    root.innerHTML = '<div class="ov" data-act="ovclose"><div class="sheetc" role="dialog">' + body + '</div></div>';
+    root.innerHTML = '<div class="ov' + (opening ? ' open' : '') + '" data-act="ovclose"><div class="sheetc" role="dialog">' + body + '</div></div>';
   }
   function isFallbackCat(id) { return S.categories.out[S.categories.out.length - 1].id === id || S.categories.in[S.categories.in.length - 1].id === id; }
 
   function readTxForm(f) {
     var fd = new FormData(f);
-    return { type: fd.get('type'), c: parseMoney(fd.get('amount')) || 0, cat: fd.get('cat'), acc: fd.get('acc'), to: fd.get('to'), d: fd.get('d') || today(), note: fd.get('note') || '' };
+    return { type: fd.get('type'), c: parseMoney(fd.get('amount')) || 0, cat: fd.get('cat'), acc: fd.get('acc'), to: fd.get('to'), d: fd.get('d') || today(), note: fd.get('note') || '', freq: fd.get('freq') || '' };
   }
 
   function doQuick(text) {
@@ -689,9 +779,19 @@
     showRecurring(); render();
   }
 
+  // "Nuovo movimento" con "Si ripete": la data scelta è la prima scadenza
+  function saveNewRecurring(v) {
+    var x = v.type === 'xfer';
+    if (x && v.to === v.acc) { toast('Scegli due conti diversi'); return; }
+    if (!x && v.cat) learnFrom(v.note, v.cat);
+    var out = createRec({ date: v.d, day: null, freq: v.freq, type: v.type, cents: Math.abs(v.c), cat: x ? null : v.cat, acc: v.acc, to: x ? v.to : null, note: v.note, review: false }, nowT());
+    closeSheet(); toast(recText(out.rec), out.rec.id); render();
+  }
+
   function saveTxForm(f) {
     var v = readTxForm(f), s = ui.sheet;
     if (!v.c) { toast('Inserisci un importo'); return; }
+    if (!s.id && v.freq) { saveNewRecurring(v); return; }
     var t = s.id ? S.tx.filter(function (x) { return x.id === s.id; })[0] : null;
     if (!t) { t = { id: uid(), t: nowT(), src: 'app' }; S.tx.push(t); }
     var changedCat = t.cat !== v.cat;
@@ -735,7 +835,6 @@
     if (act === 'mnext') { ui.month = shiftMonth(ui.month, 1); render(); return; }
     if (act === 'acc') { ui.sheet = { kind: 'acc', id: id }; renderSheet(); return; }
     if (act === 'cashcheck') { var c = S.accounts.filter(function (a) { return a.type === 'cash'; })[0]; if (c) { ui.sheet = { kind: 'acc', id: c.id }; renderSheet(); } return; }
-    if (act === 'newrec') { ui.sheet = { kind: 'rec', id: null, draft: { type: 'out', c: 0, cat: S.categories.out[0].id, acc: S.settings.defaultAccount, freq: 'month', next: today(), note: '' } }; renderSheet(); return; }
     if (act === 'editrec') { ui.sheet = { kind: 'rec', id: id }; renderSheet(); return; }
     if (act === 'delrec') { S.rec = S.rec.filter(function (r) { return r.id !== id; }); save(); closeSheet(); render(); return; }
     if (act === 'pauserec') {
@@ -856,7 +955,7 @@
       var base = ui.sheet.id ? S.tx.filter(function (x) { return x.id === ui.sheet.id; })[0] : {};
       var toAcc = v.to;
       if (v.type === 'xfer' && (!toAcc || toAcc === v.acc)) { var o = S.accounts.filter(function (x) { return x.id !== v.acc; })[0]; toAcc = o ? o.id : v.acc; }
-      ui.sheet.draft = { type: v.type, c: v.c, cat: null, acc: v.acc, to: toAcc, d: v.d, note: v.note, id: base && base.id };
+      ui.sheet.draft = { type: v.type, c: v.c, cat: null, acc: v.acc, to: toAcc, d: v.d, note: v.note, freq: v.freq, id: base && base.id };
       renderSheet(); return;
     }
     if (t.hasAttribute('data-check')) { S.checks[t.getAttribute('data-check')] = t.checked; save(); }
@@ -888,6 +987,7 @@
     if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});
     applyTheme(getTheme());
     document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') { showRecurring(); pull(false); checkVersion(); } });
+    seedNums();
     render();
     showRecurring();
     pull(false);
