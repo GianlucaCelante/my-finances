@@ -1,11 +1,12 @@
 (function () {
   'use strict';
-  var KEY = 'spese.v1', VERSION = '1.6';
+  var KEY = 'spese.v1', VERSION = '1.7';
   var D = window.SpeseDefaults, P = window.SpeseParser;
   var S, errs = [];
   var ui = { tab: 'oggi', sub: null, month: null, q: '', sheet: null, toast: null, toastT: null };
   var TYPES = { cash: 'Contanti', bank: 'Conto', invest: 'Investimento', pension: 'Fondo pensione', other: 'Altro' };
   var UNREC = { id: 'unrec', name: 'Non registrate' };
+  var FREQ = { week: 'Ogni settimana', month: 'Ogni mese', year: 'Ogni anno' };
 
   window.addEventListener('error', function (e) { errs.push(new Date().toISOString() + ' ' + (e.message || e)); });
   window.addEventListener('unhandledrejection', function (e) { errs.push(new Date().toISOString() + ' ' + (e.reason && e.reason.message || e.reason)); });
@@ -78,12 +79,12 @@
   function moneyInput(c) { return c ? (c / 100).toFixed(2).replace('.', ',') : ''; }
 
   function fresh() {
-    return { v: 1, settings: clone(D.settings), accounts: clone(D.accounts), categories: clone(D.categories), tx: [], learn: {}, imp: [], checks: {}, onboarded: false, lastCash: null, ntfy: null };
+    return { v: 1, settings: clone(D.settings), accounts: clone(D.accounts), categories: clone(D.categories), tx: [], rec: [], learn: {}, imp: [], checks: {}, onboarded: false, lastCash: null, ntfy: null };
   }
   function load() {
     try { var j = localStorage.getItem(KEY); S = j ? JSON.parse(j) : null; } catch (e) { S = null; errs.push('load: ' + e.message); }
     if (!S) S = fresh();
-    S.learn = S.learn || {}; S.imp = S.imp || []; S.checks = S.checks || {};
+    S.rec = S.rec || []; S.learn = S.learn || {}; S.imp = S.imp || []; S.checks = S.checks || {};
     initNtfy();
   }
   var TOPIC_RE = /^[A-Za-z0-9_-]{8,64}$/;
@@ -131,7 +132,9 @@
     var m = /^(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2}))?\s*\|\s*(.*)$/.exec(line);
     if (m) { d = m[1]; tm = m[2] || '12:00'; body = m[3]; }
     var r = P.parseEntry(body, ctx(d));
-    return { t: addTx(r, 'voce', tm), r: r };
+    var out = register(r, 'voce', tm);
+    out.r = r;
+    return out;
   }
   function pull(manual) {
     if (ui.pulling || !S.ntfy || !S.ntfy.topic) return;
@@ -156,7 +159,7 @@
     msgs.sort(function (a, b) { return a.time - b.time; });
     var seenId = {}; S.ntfy.seen.forEach(function (i) { seenId[i] = 1; });
     var have = {}; S.imp.forEach(function (k) { have[k] = 1; });
-    var cnt = {}, ids = [], rev = 0;
+    var cnt = {}, ids = [], rev = 0, recs = [];
     msgs.forEach(function (m) {
       var line = String(m.message).replace(/\r?\n/g, ' ').trim();
       if (!line) return;
@@ -165,16 +168,20 @@
       S.ntfy.seen.push(m.id); seenId[m.id] = 1;
       if (have[key]) return;
       var res = parseLine(line);
-      S.imp.push(key); have[key] = 1; ids.push(res.t.id); if (res.r.review) rev++;
+      S.imp.push(key); have[key] = 1; ids.push.apply(ids, res.ids); if (res.rec) recs.push(res.rec); if (res.r.review) rev++;
     });
     if (S.ntfy.seen.length > 400) S.ntfy.seen = S.ntfy.seen.slice(-300);
     S.ntfy.sync = now;
     if (prev && now - prev > 10 * 3600000) S.ntfy.warn = true;
     save();
     if (ids.length) {
-      if (!ui.sheet || ui.sheet.kind === 'ntfy') { ui.sheet = { kind: 'news', ids: ids }; }
+      if (!ui.sheet || ui.sheet.kind === 'ntfy') { ui.sheet = { kind: 'news', ids: ids, recs: recs.map(function (r) { return r.id; }) }; }
       else toast(ids.length + (ids.length === 1 ? ' nuova voce' : ' nuove voci') + (rev ? ' (' + rev + ' da rivedere)' : ''));
-    } else if (manual) toast('Nessuna voce nuova');
+    } else if (recs.length) {
+      if (!ui.sheet || ui.sheet.kind === 'ntfy') ui.sheet = { kind: 'news', ids: [], recs: recs.map(function (r) { return r.id; }) };
+      else toast(recText(recs[recs.length - 1]), recs[recs.length - 1].id);
+    }
+    else if (manual) toast('Nessuna voce nuova');
     render();
   }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { errs.push('save: ' + e.message); toast('Impossibile salvare i dati'); } }
@@ -205,6 +212,52 @@
     var t = { id: uid(), d: r.date, t: time || nowT(), type: r.type, c: r.cents, cat: r.cat, acc: r.acc, to: r.to, note: r.note, est: r.est, review: r.review, src: src || 'app' };
     S.tx.push(t); save(); return t;
   }
+  // ricorrenze: r.start è la data di riferimento, r.n le scadenze già passate, r.next la prossima
+  function advance(r) { r.n++; r.next = P.occurrence(r.start, r.freq, r.n); }
+  function runRecurring() {
+    var td = today(), ids = [];
+    S.rec.forEach(function (r) {
+      for (var i = 0; !r.paused && r.next <= td && i < 600; i++) {
+        var t = { id: uid(), d: r.next, t: nowT(), type: r.type, c: r.c, cat: r.cat, acc: r.acc, to: r.to || null, note: r.note, est: false, review: false, src: 'rec', rid: r.id };
+        S.tx.push(t); ids.push(t.id); advance(r);
+      }
+    });
+    if (ids.length) save();
+    return ids;
+  }
+  // ricorrenza chiesta a voce o per iscritto; con un giorno indicato ("il 5 di ogni mese") parte dalla prima data utile
+  function createRec(r, time) {
+    var start = r.date;
+    if (r.day) {
+      var p = r.date.split('-'), y = +p[0], m = +p[1] - 1;
+      while (new Date(y, m + 1, 0).getDate() < r.day) m--;
+      start = isoDate(new Date(y, m, r.day));
+    }
+    var name = String(r.note || '').replace(/[,\s]*((il\s|ogni\s|l['’ ])\s*(giorno\s+)?(\S+)\s+(di|del)\s+(ogni\s+)?mese|(ogni|tutti i|tutte le|tutti gli)\s+(mese|mesi|settimana|settimane|anno|anni)|al mese|alla settimana|all['’ ]anno|ricorrente)/ig, '').trim();
+    var rec = { id: uid(), paused: false, start: start, n: 0, next: start, freq: r.freq, type: r.type, c: r.cents, cat: r.cat, acc: r.acc, to: r.to, note: name, review: !!r.review };
+    while (rec.next < r.date) advance(rec);
+    S.rec.push(rec); save();
+    var ids = runRecurring().filter(function (i) { return S.tx.some(function (t) { return t.id === i && t.rid === rec.id; }); });
+    var first = S.tx.filter(function (t) { return t.id === ids[0]; })[0];
+    if (first) { first.t = time || first.t; first.review = r.review; save(); }
+    return { rec: rec, ids: ids, t: first || null };
+  }
+  function register(r, src, time) {
+    if (r.freq && r.cents > 0) return createRec(r, time);
+    var t = addTx(r, src, time);
+    return { t: t, ids: [t.id], rec: null };
+  }
+  function recText(r) {
+    return 'Ricorrente creata: ' + describe(r) + ' · ' + FREQ[r.freq].toLowerCase() + ', prossima ' + dayLabel(r.next).toLowerCase();
+  }
+  function showRecurring() {
+    var ids = runRecurring();
+    if (!ids.length) return;
+    if (!ui.sheet) ui.sheet = { kind: 'news', ids: ids, rec: true };
+    else toast(ids.length === 1 ? 'Registrata 1 voce ricorrente' : 'Registrate ' + ids.length + ' voci ricorrenti');
+    render();
+  }
+
   function describe(t) {
     if (t.type === 'xfer') return fmt(t.c) + ' · ' + accName(t.acc) + ' → ' + accName(t.to);
     return fmt(t.type === 'in' ? t.c : -t.c) + ' · ' + cat(t.cat).name + ' · ' + accName(t.acc);
@@ -239,7 +292,12 @@
     var title = t.type === 'xfer' ? 'Trasferimento' : t.type === 'adj' ? 'Aggiornamento saldo' : cat(t.cat).name;
     var sub = t.type === 'xfer' ? accName(t.acc) + ' → ' + accName(t.to) : accName(t.acc);
     if (t.note && t.type !== 'adj') sub += ' · ' + t.note;
-    return '<button class="row" data-act="edit" data-id="' + t.id + '">' + badge(look(t)) + '<div class="rl"><div class="rt">' + esc(title) + (t.review ? ' <span class="dot" title="Da rivedere"></span>' : '') + (t.est ? ' <span class="est">circa</span>' : '') + '</div><div class="rs">' + esc(sub) + '</div></div><div class="ra ' + cls + '">' + amt + '</div></button>';
+    return '<button class="row" data-act="edit" data-id="' + t.id + '">' + badge(look(t)) + '<div class="rl"><div class="rt">' + esc(title) + (t.review ? ' <span class="dot" title="Da rivedere"></span>' : '') + (t.est ? ' <span class="est">circa</span>' : '') + (t.rid ? ' <span class="est">ricorrente</span>' : '') + '</div><div class="rs">' + esc(sub) + '</div></div><div class="ra ' + cls + '">' + amt + '</div></button>';
+  }
+
+  function recRow(r) {
+    var x = r.type === 'xfer', when = r.paused ? 'Sospesa' : FREQ[r.freq] + ' · prossima ' + dayLabel(r.next);
+    return '<button class="row" data-act="editrec" data-id="' + r.id + '">' + badge(look(r)) + '<div class="rl"><div class="rt">' + esc(r.note || (x ? 'Trasferimento' : cat(r.cat).name)) + (r.review ? ' <span class="dot" title="Da rivedere"></span>' : '') + '</div><div class="rs">' + esc(when) + '</div><div class="rs">' + esc(x ? accName(r.acc) + ' → ' + accName(r.to) : cat(r.cat).name + ' · ' + accName(r.acc)) + '</div></div><div class="ra ' + (r.type === 'in' ? 'pos' : x ? 'neu' : 'neg') + '">' + fmt(r.type === 'out' ? -r.c : r.c, r.type === 'in') + '</div></button>';
   }
 
   function viewOggi() {
@@ -336,6 +394,11 @@
         S.accounts.map(function (a) { return '<button class="row" data-act="editacc" data-id="' + a.id + '"><div class="rl"><div class="rt">' + esc(a.name) + '</div><div class="rs">' + esc(TYPES[a.type] || 'Altro') + '</div></div><div class="ra">›</div></button>'; }).join('') +
         '</div><div class="chips"><button class="chip" data-act="newacc">+ Nuovo conto</button></div>';
     }
+    if (ui.sub === 'rec') {
+      var rh = back() + '<h2>Ricorrenti</h2><p class="hint">Alla scadenza vengono registrate da sole e scalate dal conto scelto, quando apri l’app. Vale anche per le entrate fisse e gli spostamenti tra conti.</p><p class="hint">Puoi anche dettarle: «affitto 600 ogni 5 del mese dal conto corrente».</p>';
+      rh += S.rec.length ? '<div class="list">' + S.rec.slice().sort(function (a, b) { return a.next.localeCompare(b.next); }).map(recRow).join('') + '</div>' : '<p class="empty">Nessuna ricorrenza.</p>';
+      return rh + '<div class="chips"><button class="chip" data-act="newrec">+ Nuova ricorrente</button></div>';
+    }
     if (ui.sub === 'cat') {
       var h = back() + '<h2>Categorie</h2><p class="hint">Le parole chiave servono a riconoscere la categoria da una frase. Quelle che correggi vengono imparate da sole.</p>';
       [['out', 'Spese'], ['in', 'Entrate']].forEach(function (k) {
@@ -367,6 +430,7 @@
       '<div class="dh">Dati</div><div class="list">' +
       arow('sub', 'conti', 'Conti', String(S.accounts.length) + ' conti · aggiungi o modifica') +
       arow('sub', 'cat', 'Categorie', '') +
+      arow('sub', 'rec', 'Ricorrenti', S.rec.length ? S.rec.length + (S.rec.length === 1 ? ' impostata' : ' impostate') : 'Affitto, abbonamenti, stipendio, versamenti') +
       arow('sub', 'set', 'Impostazioni', 'Conti predefiniti, ora del riepilogo') + '</div>' +
       '<div class="dh">Aspetto</div>' + themeCard +
       '<div class="foot">Versione ' + VERSION + '</div><div class="chips" style="justify-content:center"><button class="chip" data-act="update">Cerca aggiornamenti</button><button class="chip" data-act="sub" data-id="log">Registro errori</button></div>';
@@ -507,6 +571,22 @@
         '<label>Data<input type="date" name="d" value="' + esc(t.d) + '"></label>' +
         '<label>Nota<input name="note" value="' + esc(t.note || '') + '" autocomplete="off"></label>' +
         '<div class="btns"><button class="btn pri" type="submit">Salva</button>' + (s.id ? '<button class="btn danger" type="button" data-act="deltx" data-id="' + s.id + '">Elimina</button>' : '') + '</div></form>';
+    } else if (s.kind === 'rec') {
+      var r = s.draft || S.rec.filter(function (x) { return x.id === s.id; })[0];
+      if (!r) { closeSheet(); return; }
+      var rc = (r.type === 'in' ? S.categories.in : S.categories.out).map(function (c) { return [c.id, c.name]; });
+      body = '<h3>' + (s.id ? 'Modifica ricorrente' : 'Nuova ricorrente') + '</h3><form data-form="rec">' +
+        '<div class="seg">' + [['out', 'Uscita'], ['in', 'Entrata'], ['xfer', 'Trasferimento']].map(function (k) { return '<label><input type="radio" name="rtype" value="' + k[0] + '"' + (r.type === k[0] ? ' checked' : '') + '><span>' + k[1] + '</span></label>'; }).join('') + '</div>' +
+        '<label>Nome<input name="note" value="' + esc(r.note || '') + '" placeholder="Es. Netflix, affitto" autocomplete="off"></label>' +
+        '<label>Importo<input name="amount" inputmode="decimal" value="' + esc(moneyInput(r.c)) + '" autocomplete="off"></label>' +
+        (r.type === 'xfer' ? '' : '<label>Categoria' + sel('cat', rc, rc.some(function (c) { return c[0] === r.cat; }) ? r.cat : rc[rc.length - 1][0]) + '</label>') +
+        '<label>' + (r.type === 'xfer' ? 'Da' : 'Conto') + sel('acc', accItems(), r.acc) + '</label>' +
+        (r.type === 'xfer' ? '<label>A' + sel('to', accItems(), r.to) + '</label>' : '') +
+        '<label>Frequenza' + sel('freq', Object.keys(FREQ).map(function (k) { return [k, FREQ[k]]; }), r.freq) + '</label>' +
+        '<label>Prossima scadenza<input type="date" name="next" value="' + esc(r.next) + '"></label>' +
+        '<p class="hint">Se la data è oggi o passata, le voci fino a oggi vengono registrate subito.</p>' +
+        '<div class="btns"><button class="btn pri" type="submit">Salva</button></div>' +
+        (s.id ? '<div class="btns"><button class="btn" type="button" data-act="pauserec" data-id="' + s.id + '">' + (r.paused ? 'Riattiva' : 'Sospendi') + '</button><button class="btn danger" type="button" data-act="delrec" data-id="' + s.id + '">Elimina</button></div>' : '') + '</form>';
     } else if (s.kind === 'acc') {
       var a = acc(s.id), bal = balances()[a.id] || 0;
       body = '<h3>' + esc(a.name) + '</h3><form data-form="bal"><label>' + (a.type === 'cash' ? 'Quanti soldi hai adesso?' : 'Saldo attuale') + '<input name="bal" inputmode="decimal" value="' + (isHidden() ? '' : esc(moneyInput(bal))) + '" placeholder="' + (isHidden() ? 'Totali nascosti: scrivi il nuovo saldo' : '') + '" autocomplete="off"></label>' +
@@ -534,8 +614,10 @@
     } else if (s.kind === 'news') {
       var nl = s.ids.map(function (i) { return S.tx.filter(function (x) { return x.id === i; })[0]; }).filter(Boolean);
       var anyRev = nl.some(function (x) { return x.review; });
-      body = '<h3>' + (nl.length === 1 ? '1 nuova voce' : nl.length + ' nuove voci') + '</h3><p class="hint">Già salvate. Toccane una per correggerla o eliminarla.' + (anyRev ? ' Quelle col punto giallo vanno controllate.' : '') + '</p>' +
-        (nl.length ? '<div class="list">' + nl.map(txRow).join('') + '</div>' : '<p class="empty">Tutte eliminate.</p>') +
+      var nr = S.rec.filter(function (r) { return (s.recs || []).indexOf(r.id) > -1; });
+      body = '<h3>' + (s.rec ? (nl.length === 1 ? '1 voce ricorrente registrata' : nl.length + ' voci ricorrenti registrate') : (!nl.length && nr.length ? (nr.length === 1 ? 'Nuova ricorrenza' : nr.length + ' nuove ricorrenze') : nl.length === 1 ? '1 nuova voce' : nl.length + ' nuove voci')) + '</h3><p class="hint">Già salvate. Toccane una per correggerla o eliminarla.' + (anyRev ? ' Quelle col punto giallo vanno controllate.' : '') + (nr.length ? ' Controlla anche le ricorrenze: le trovi poi in Altro → Ricorrenti.' : '') + '</p>' +
+        (nl.length ? '<div class="list">' + nl.map(txRow).join('') + '</div>' : nr.length ? '' : '<p class="empty">Tutte eliminate.</p>') +
+        (nr.length ? '<div class="sh">Ricorrenze</div><div class="list">' + nr.map(recRow).join('') + '</div>' : '') +
         '<div class="btns"><button class="btn pri" data-act="closesheet">Ok</button></div>';
     } else if (s.kind === 'ntfy') {
       body = '<h3>Casella voci</h3><p class="hint">Qui arrivano le frasi dettate con il comando Spese. ' + esc(syncText()) + '.</p>' +
@@ -561,8 +643,9 @@
     text = String(text || '').trim();
     if (!text) return;
     var r = P.parseEntry(text, ctx());
-    var t = addTx(r, 'app');
+    var out = register(r, 'app'), t = out.t;
     if (r.cents === 0) { toast('Importo non capito: tocca la voce per correggerla', t.id); }
+    else if (out.rec) toast(recText(out.rec), out.rec.id);
     else toast('Registrato: ' + describe(t), t.id);
     render();
   }
@@ -575,7 +658,7 @@
       var n = (seen[line] = (seen[line] || 0) + 1);
       var key = line + '#' + n;
       if (have[key]) return;
-      var res = parseLine(line); res.t.src = 'file';
+      var res = parseLine(line); if (res.t) res.t.src = 'file';
       S.imp.push(key); added++; if (res.r.review) rev++;
     });
     S.ntfy.warn = false;
@@ -587,6 +670,23 @@
   function learnFrom(note, catId) {
     if (!catId || catId === 'altro' || catId === 'altroin') return;
     P.learnWords(note || '', S.accounts).forEach(function (w) { S.learn[w] = catId; });
+  }
+
+  function readRecForm(f) {
+    var fd = new FormData(f);
+    return { type: fd.get('rtype'), c: Math.abs(parseMoney(fd.get('amount')) || 0), cat: fd.get('cat'), acc: fd.get('acc'), to: fd.get('to'), freq: fd.get('freq'), next: fd.get('next') || today(), note: String(fd.get('note') || '').trim() };
+  }
+  function saveRecForm(f) {
+    var v = readRecForm(f);
+    if (!v.c) { toast('Inserisci un importo'); return; }
+    if (v.type === 'xfer' && v.acc === v.to) { toast('Scegli due conti diversi'); return; }
+    var r = S.rec.filter(function (x) { return x.id === ui.sheet.id; })[0];
+    if (!r) { r = { id: uid(), paused: false }; S.rec.push(r); }
+    // la data di riferimento cambia solo se cambiano scadenza o frequenza
+    if (r.next !== v.next || r.freq !== v.freq) { r.start = v.next; r.n = 0; r.next = v.next; }
+    r.type = v.type; r.c = v.c; r.cat = v.type === 'xfer' ? null : v.cat; r.acc = v.acc; r.review = false; r.to = v.type === 'xfer' ? v.to : null; r.freq = v.freq; r.note = v.note;
+    save(); closeSheet();
+    showRecurring(); render();
   }
 
   function saveTxForm(f) {
@@ -601,6 +701,7 @@
     t.cat = v.type === 'xfer' ? null : v.cat;
     t.review = false; t.est = false;
     if (changedCat && t.cat) learnFrom(t.note, t.cat);
+    S.rec.forEach(function (r) { if (r.id === t.rid && r.review) { r.type = t.type; r.c = t.c; r.cat = t.cat; r.acc = t.acc; r.to = t.to; r.review = false; } });
     save(); closeSheet(); render();
   }
 
@@ -626,7 +727,7 @@
     if (act === 'onbskip') { onbClose(); return; }
     if (act === 'onbopen') { ui.onb = { step: 0 }; renderOnb(); return; }
     if (act === 'edit') { ui.sheet = { kind: 'tx', id: id }; renderSheet(); return; }
-    if (act === 'undo') { S.tx = S.tx.filter(function (t) { return t.id !== id; }); save(); ui.toast = null; render(); return; }
+    if (act === 'undo') { S.tx = S.tx.filter(function (t) { return t.id !== id && t.rid !== id; }); S.rec = S.rec.filter(function (r) { return r.id !== id; }); save(); ui.toast = null; render(); return; }
     if (act === 'import') { document.getElementById('file').click(); return; }
     if (act === 'goreview') { ui.sheet = { kind: 'review' }; renderSheet(); return; }
     if (act === 'sub') { ui.sub = id || null; render(); return; }
@@ -634,6 +735,18 @@
     if (act === 'mnext') { ui.month = shiftMonth(ui.month, 1); render(); return; }
     if (act === 'acc') { ui.sheet = { kind: 'acc', id: id }; renderSheet(); return; }
     if (act === 'cashcheck') { var c = S.accounts.filter(function (a) { return a.type === 'cash'; })[0]; if (c) { ui.sheet = { kind: 'acc', id: c.id }; renderSheet(); } return; }
+    if (act === 'newrec') { ui.sheet = { kind: 'rec', id: null, draft: { type: 'out', c: 0, cat: S.categories.out[0].id, acc: S.settings.defaultAccount, freq: 'month', next: today(), note: '' } }; renderSheet(); return; }
+    if (act === 'editrec') { ui.sheet = { kind: 'rec', id: id }; renderSheet(); return; }
+    if (act === 'delrec') { S.rec = S.rec.filter(function (r) { return r.id !== id; }); save(); closeSheet(); render(); return; }
+    if (act === 'pauserec') {
+      S.rec.forEach(function (r) {
+        if (r.id !== id) return;
+        r.paused = !r.paused;
+        // alla riattivazione non si recuperano le scadenze saltate
+        if (!r.paused) while (r.next < today()) advance(r);
+      });
+      save(); closeSheet(); showRecurring(); render(); return;
+    }
     if (act === 'newacc') { ui.sheet = { kind: 'accedit', id: null }; renderSheet(); return; }
     if (act === 'editacc') { ui.sheet = { kind: 'accedit', id: id }; renderSheet(); return; }
     if (act === 'editcat') { ui.sheet = { kind: 'cat', id: id, k: el.getAttribute('data-k') }; renderSheet(); return; }
@@ -641,10 +754,11 @@
     if (act === 'onboard') { ui.sheet = { kind: 'onboard' }; renderSheet(); return; }
     if (act === 'resetask') { ui.sheet = { kind: 'reset' }; renderSheet(); return; }
     if (act === 'reset') { var keepN = S.ntfy; S = fresh(); S.ntfy = keepN; save(); ui.sheet = null; ui.sub = null; render(); return; }
-    if (act === 'confirmall') { S.tx.forEach(function (t) { t.review = false; }); save(); ui.sheet = null; render(); return; }
+    if (act === 'confirmall') { S.tx.forEach(function (t) { t.review = false; }); S.rec.forEach(function (r) { r.review = false; }); save(); ui.sheet = null; render(); return; }
     if (act === 'deltx') { S.tx = S.tx.filter(function (t) { return t.id !== id; }); save(); closeSheet(); render(); return; }
     if (act === 'delacc') {
       if (S.tx.some(function (t) { return t.acc === id || t.to === id; })) { toast('Il conto ha movimenti: non si può eliminare'); return; }
+      if (S.rec.some(function (r) { return r.acc === id || r.to === id; })) { toast('Il conto ha voci ricorrenti: non si può eliminare'); return; }
       if (S.accounts.length < 2) { toast('Serve almeno un conto'); return; }
       S.accounts = S.accounts.filter(function (a) { return a.id !== id; });
       ['defaultAccount', 'atmAccount'].forEach(function (k) { if (S.settings[k] === id) S.settings[k] = S.accounts[0].id; });
@@ -653,6 +767,7 @@
     if (act === 'delcat') {
       var s = ui.sheet, k = s.k || 'out', fb = S.categories[k][S.categories[k].length - 1].id;
       S.tx.forEach(function (t) { if (t.cat === id) t.cat = fb; });
+      S.rec.forEach(function (r) { if (r.cat === id) r.cat = fb; });
       S.categories[k] = S.categories[k].filter(function (c) { return c.id !== id; });
       save(); closeSheet(); render(); return;
     }
@@ -673,6 +788,7 @@
     e.preventDefault();
     if (name === 'quick') { var inp = f.querySelector('input'); var v = inp.value; inp.value = ''; doQuick(v); return; }
     if (name === 'tx') { saveTxForm(f); return; }
+    if (name === 'rec') { saveRecForm(f); return; }
     var fd = new FormData(f);
     if (name === 'topic') {
       var raw = String(fd.get('topic') || '').trim().replace(/[?#].*$/, '').replace(/\/+$/, '');
@@ -725,6 +841,16 @@
 
   document.addEventListener('change', function (e) {
     var t = e.target;
+    if (t.matches('input[name="rtype"]') && ui.sheet && ui.sheet.kind === 'rec') {
+      var d = readRecForm(t.closest('form')), old = S.rec.filter(function (x) { return x.id === ui.sheet.id; })[0];
+      d.cat = null; d.paused = old && old.paused;
+      if (d.type === 'xfer' && (!d.to || d.to === d.acc)) {
+        var dest = S.accounts.filter(function (x) { return x.id !== d.acc && (x.type === 'pension' || x.type === 'invest'); })[0] || S.accounts.filter(function (x) { return x.id !== d.acc; })[0];
+        d.to = dest ? dest.id : d.acc;
+        if (!old) d.acc = S.settings.atmAccount !== d.to ? S.settings.atmAccount : d.acc;
+      }
+      ui.sheet.draft = d; renderSheet(); return;
+    }
     if (t.matches('input[name="type"]') && ui.sheet && ui.sheet.kind === 'tx') {
       var f = t.closest('form'), v = readTxForm(f);
       var base = ui.sheet.id ? S.tx.filter(function (x) { return x.id === ui.sheet.id; })[0] : {};
@@ -761,12 +887,13 @@
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
     if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});
     applyTheme(getTheme());
-    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') { pull(false); checkVersion(); } });
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') { showRecurring(); pull(false); checkVersion(); } });
     render();
+    showRecurring();
     pull(false);
     checkVersion();
     if (!S.onboarded) { ui.onb = { step: 0 }; renderOnb(); }
-    window.__spese = { pull: pull, ingest: ingest, state: function () { return S; }, importText: importText, doQuick: doQuick, balances: balances, errs: errs };
+    window.__spese = { runRecurring: runRecurring, pull: pull, ingest: ingest, state: function () { return S; }, importText: importText, doQuick: doQuick, balances: balances, errs: errs };
   }
   boot();
 })();

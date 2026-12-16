@@ -122,7 +122,85 @@
     return d.getFullYear() + '-' + mm + '-' + dd;
   }
 
-  var OUT_STOP = ['euro', 'eur', 'spesa', 'spese', 'speso', 'pagato', 'pagati', 'ho', 'per', 'con', 'di', 'da', 'il', 'la', 'lo', 'le', 'un', 'una', 'uno', 'in', 'a', 'e', 'del', 'della', 'circa', 'oggi', 'ieri', 'contanti', 'carta', 'cash'];
+  // n-esima scadenza a partire dalla data iniziale (mai dalla precedente: il 31 non deve diventare 28)
+  function occurrence(start, freq, n) {
+    if (freq === 'week') return addDays(start, 7 * n);
+    var p = start.split('-').map(Number);
+    var months = p[1] - 1 + (freq === 'year' ? 12 * n : n);
+    var y = p[0] + Math.floor(months / 12), mo = months % 12;
+    var day = Math.min(p[2], new Date(y, mo + 1, 0).getDate());
+    return y + '-' + String(mo + 1).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+  }
+
+  // "ogni mese", "il 5 di ogni mese", "tutte le settimane": ricorrenza. La parte riconosciuta va tolta prima di cercare l'importo
+  function findRecurrence(norm) {
+    var out = { freq: null, day: null, rest: norm, unsupported: false }, m;
+    var num = '(\\d{1,2}|primo)';
+    function cut(found) { out.rest = out.rest.replace(found, ' ').replace(/\s+/g, ' ').trim(); }
+    function toDay(v) { var d = v === 'primo' ? 1 : parseInt(v, 10); return d >= 1 && d <= 31 ? d : null; }
+    m = /(^| )(ogni \d+ (mesi|settimane|anni|giorni))(?![a-z])/.exec(norm);
+    if (m) { out.unsupported = true; cut(m[2]); return out; }
+    m = new RegExp('(^| )((?:(?:il|l|ogni|tutti i) )?(?:giorno )?' + num + ' (?:di|del) ogni mese)(?![a-z])').exec(norm) ||
+      new RegExp('(^| )(ogni (?:giorno )?' + num + ' (?:di|del) mese)(?![a-z])').exec(norm);
+    if (m) { out.freq = 'month'; out.day = toDay(m[3]); cut(m[2]); return out; }
+    m = /(^| )(ogni giorno|tutti i giorni|al giorno)(?![a-z])/.exec(norm);
+    if (m) { out.unsupported = true; cut(m[2]); return out; }
+    m = /(^| )((?:ogni|tutti i|tutte le|tutti gli) (mese|mesi|settimana|settimane|anno|anni)|al mese|alla settimana|all anno|ricorrente)(?![a-z])/.exec(norm);
+    if (!m) return out;
+    out.freq = /settiman/.test(m[2]) ? 'week' : /ann[oi]/.test(m[2]) ? 'year' : 'month';
+    cut(m[2]);
+    if (out.freq === 'month') {
+      var d = new RegExp('(^| )((?:il giorno|il|l) ' + num + ')(?![a-z0-9]|[.,]\\d| euro)').exec(out.rest);
+      if (d) { out.day = toDay(d[3]); cut(d[2]); }
+    }
+    return out;
+  }
+
+  var MONTHS = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
+
+  // "il 5 dicembre", "il 5/12": è una data, va tolta prima di cercare l'importo
+  function findDate(norm) {
+    var num = '(\\d{1,2}|primo)', names = '(' + MONTHS.join('|') + ')', m;
+    m = new RegExp('(^| )((?:il|l|del|dal|in data) ' + num + ' (?:di )?' + names + '(?: (20\\d\\d))?)(?![a-z0-9])').exec(norm);
+    if (!m) {
+      // senza articolo è una data solo se resta un altro numero per l'importo
+      m = new RegExp('(^| )(' + num + ' (?:di )?' + names + '(?: (20\\d\\d))?)(?![a-z0-9])').exec(norm);
+      if (m && !/\d/.test(norm.replace(m[2], ' '))) m = null;
+    }
+    var month;
+    if (m) month = MONTHS.indexOf(m[4]) + 1;
+    else {
+      m = /(^| )((?:il|l|del|dal|in data) (\d{1,2})\/(\d{1,2})(?:\/(20\d\d))?)(?![\d/])/.exec(norm);
+      if (m) month = parseInt(m[4], 10);
+    }
+    if (!m) return null;
+    return { day: m[3] === 'primo' ? 1 : parseInt(m[3], 10), month: month, year: m[5] ? parseInt(m[5], 10) : null, rest: norm.replace(m[2], ' ').replace(/\s+/g, ' ').trim() };
+  }
+
+  // "spesa 25 il 5": il giorno di questo mese (o del precedente, se non è ancora arrivato)
+  function findDay(norm, today) {
+    var m = /(^| )((?:il|il giorno) (\d{1,2}))(?![a-z0-9]|[.,\/]\d| euro| e \d)/.exec(norm);
+    if (!m) return null;
+    var day = parseInt(m[3], 10), rest = norm.replace(m[2], ' ').replace(/\s+/g, ' ').trim();
+    if (day < 1 || day > 31 || !/\d/.test(rest)) return null;
+    var p = today.split('-').map(Number), mo = p[1] - (day > p[2] ? 1 : 0);
+    while (new Date(p[0], mo, 0).getDate() < day) mo--;
+    var d = new Date(p[0], mo - 1, day);
+    return { date: d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(day).padStart(2, '0'), rest: rest };
+  }
+
+  // data detta con il mese: nel passato per una spesa, nel futuro per una ricorrenza
+  function resolveDate(dt, today, recurring) {
+    var y = dt.year || parseInt(today, 10);
+    function iso(yy) { return yy + '-' + String(dt.month).padStart(2, '0') + '-' + String(dt.day).padStart(2, '0'); }
+    if (dt.month < 1 || dt.month > 12 || dt.day < 1 || dt.day > new Date(y, dt.month, 0).getDate()) return null;
+    var out = { date: iso(y), doubt: false };
+    if (!dt.year && recurring && out.date < today) out.date = occurrence(out.date, 'year', 1);
+    if (!dt.year && !recurring && out.date > today) { out.date = (y - 1) + out.date.slice(4).replace('-02-29', '-02-28'); out.doubt = true; }
+    return out;
+  }
+
+  var OUT_STOP = ['ogni', 'tutti', 'tutte', 'mese', 'mesi', 'settimana', 'settimane', 'anno', 'anni', 'ricorrente', 'euro', 'eur', 'spesa', 'spese', 'speso', 'pagato', 'pagati', 'ho', 'per', 'con', 'di', 'da', 'il', 'la', 'lo', 'le', 'un', 'una', 'uno', 'in', 'a', 'e', 'del', 'della', 'circa', 'oggi', 'ieri', 'contanti', 'carta', 'cash'];
 
   function findAccounts(norm, accounts, settings) {
     var found = [];
@@ -164,14 +242,28 @@
     var today = ctx.today;
     var raw = String(text || '').trim();
     var norm = normalize(raw);
-    var res = { type: 'out', cents: 0, cat: null, acc: null, to: null, date: today, est: false, review: false, note: raw };
+    var dt = findDate(norm);
+    if (dt) norm = dt.rest;
+    var rec = findRecurrence(norm);
+    norm = rec.rest;
+    var res = { freq: rec.freq, day: rec.day, type: 'out', cents: 0, cat: null, acc: null, to: null, date: today, est: false, review: false, note: raw };
 
     if (/(^|[^a-z0-9])altro ?ieri/.test(norm) || /(^|[^a-z0-9])l altro ieri/.test(norm)) res.date = addDays(today, -2);
     else if (/(^|[^a-z0-9])ieri/.test(norm)) res.date = addDays(today, -1);
     if (/(^|[^a-z0-9])(circa|piu o meno|stimat|all incirca)/.test(norm)) res.est = true;
 
+    if (dt) {
+      var when = resolveDate(dt, today, !!rec.freq);
+      if (when) res.date = when.date;
+      if (!when || when.doubt) res.review = true;
+    } else if (!rec.freq) {
+      var dd = findDay(norm, today);
+      if (dd) { res.date = dd.date; norm = dd.rest; }
+    }
+
     var amt = findAmount(norm);
     if (amt) res.cents = amt.cents; else res.review = true;
+    if (rec.unsupported) res.review = true;
 
     var accs = findAccounts(norm, accounts, settings);
     var def = accounts.filter(function (a) { return a.id === settings.defaultAccount; })[0] || accounts[0];
@@ -182,6 +274,9 @@
     var isPhoneTopUp = /ricaric[a-z]* (del |il )?(telefon|cellulare|vodafone|iliad|tim(?![a-z])|wind|fastweb|kena)/.test(norm);
     var isMove = !isPhoneTopUp && /(^|[^a-z0-9])(versa|ricaric|trasfer|giroconto|gira|sposta|bonifico a)/.test(norm);
     var isIn = /(^|[^a-z0-9])(stipendio|entrat[aei]|entrato \d|incasso|incassat|ricevut|rimbors|regalo ricevuto|accredit|paga (?!(il|lo|la|le|gli|i|l) )|guadagn|vendit)/.test(norm + ' ');
+
+    // una ricorrenza verso investimenti o fondo pensione è uno spostamento, anche senza "verso" o "sposta"
+    if (res.freq && !isIn && accs.some(function (x) { return (x.acc.type === 'invest' || x.acc.type === 'pension') && (accs.length > 1 || /(^|\s)(a|al|allo|su|sul|sulla|sui|nel|nella|nei|negli|in|agli|verso) $/.test(norm.slice(0, x.pos))); })) isMove = true;
 
     var named = accs.filter(function (x) { return !x.card; });
     var main = named[0] || accs[0];
@@ -210,7 +305,7 @@
         }
       } else {
         res.to = accs[0].acc.id;
-        res.acc = (accs[0].acc.id === def.id ? atm : def).id;
+        res.acc = (accs[0].acc.id === def.id || (res.freq && (accs[0].acc.type === 'invest' || accs[0].acc.type === 'pension')) ? atm : def).id;
         if (res.acc === res.to) {
           var other = accounts.filter(function (a) { return a.id !== res.to && a.type === 'bank'; })[0];
           if (other) res.acc = other.id;
@@ -223,6 +318,10 @@
       res.type = 'out';
       res.acc = (main ? main.acc : def).id;
     }
+
+    // una "spesa" ripetuta che uscirebbe da un fondo è quasi certamente un fraintendimento: resta una voce singola da rivedere
+    var src = accounts.filter(function (a) { return a.id === res.acc; })[0];
+    if (res.freq && res.type === 'out' && src && (src.type === 'invest' || src.type === 'pension')) { res.freq = null; res.review = true; }
 
     var list = res.type === 'in' ? cats.in : cats.out;
     var other = list[list.length - 1];
@@ -258,7 +357,7 @@
     });
   }
 
-  var api = { parseEntry: parseEntry, normalize: normalize, learnWords: learnWords, addDays: addDays, strip: strip };
+  var api = { parseEntry: parseEntry, normalize: normalize, learnWords: learnWords, addDays: addDays, occurrence: occurrence, strip: strip };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.SpeseParser = api;
 })(typeof window !== 'undefined' ? window : globalThis);
