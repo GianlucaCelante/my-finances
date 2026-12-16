@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  var KEY = 'spese.v1', VERSION = '1.5';
+  var KEY = 'spese.v1', VERSION = '1.6';
   var D = window.SpeseDefaults, P = window.SpeseParser;
   var S, errs = [];
   var ui = { tab: 'oggi', sub: null, month: null, q: '', sheet: null, toast: null, toastT: null };
@@ -359,7 +359,8 @@
     var th = getTheme();
     function arow(act, id, t, sub, right, warn) { return '<button class="row" data-act="' + act + '"' + (id ? ' data-id="' + id + '"' : '') + '><div class="rl"><div class="rt">' + esc(t) + '</div>' + (sub ? '<div class="rs">' + (warn ? '<span class="dot"></span> ' : '') + esc(sub) + '</div>' : '') + '</div><div class="ra">' + (right || '›') + '</div></button>'; }
     var themeCard = '<div class="seg" role="group" aria-label="Tema">' + [['auto', 'Automatico'], ['light', 'Chiaro'], ['dark', 'Scuro']].map(function (k) { return '<button class="segb' + (th === k[0] ? ' on' : '') + '" data-act="theme" data-id="' + k[0] + '">' + k[1] + '</button>'; }).join('') + '</div>';
-    return '<h2>Altro</h2><div class="dh">Inserimento vocale</div><div class="list">' +
+    var upd = ui.newVersion ? '<div class="list">' + arow('update', '', 'Aggiornamento disponibile', 'Versione ' + ui.newVersion + ' · tocca per aggiornare, i dati restano', 'Aggiorna', true) + '</div>' : '';
+    return '<h2>Altro</h2>' + upd + '<div class="dh">Inserimento vocale</div><div class="list">' +
       arow('onbopen', '', 'Configurazione guidata', 'Saldi, comando vocale, riepilogo serale') +
       arow('ntfysheet', '', 'Casella voci', syncText().replace(' · potrebbero mancare voci', ''), '›') +
       arow('import', '', 'Importa dal file', S.ntfy.warn ? 'Potrebbero mancare voci' : 'Se una voce non è arrivata', 'Importa', S.ntfy.warn) + '</div>' +
@@ -451,13 +452,36 @@
   }
   function onbClose() { onbSave(); S.onboarded = true; save(); ui.onb = null; renderOnb(); render(); }
 
+  function newer(a, b) {
+    var x = a.split('.'), y = b.split('.');
+    for (var i = 0; i < Math.max(x.length, y.length); i++) { var d = (+x[i] || 0) - (+y[i] || 0); if (d) return d > 0; }
+    return false;
+  }
+  function checkVersion() {
+    fetch('app.js', { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.text() : ''; })
+      .then(function (txt) {
+        var m = /VERSION = '([0-9.]+)'/.exec(txt);
+        if (!m || !newer(m[1], VERSION)) return;
+        ui.newVersion = m[1];
+        renderBadge();
+        if (ui.tab === 'altro' && !ui.sub) render();
+      })
+      .catch(function () {});
+  }
+  function renderBadge() {
+    var b = document.getElementById('badge');
+    b.textContent = ui.newVersion ? '1' : '';
+    if (ui.newVersion) b.setAttribute('aria-label', 'Aggiornamento disponibile'); else b.removeAttribute('aria-label');
+  }
+
   function render() {
     var v = document.getElementById('view');
     var html = ui.tab === 'oggi' ? viewOggi() : ui.tab === 'mov' ? viewMov() : ui.tab === 'conti' ? viewConti() : viewAltro();
     var scroll = window.scrollY;
     v.innerHTML = html;
     document.querySelectorAll('.tabbar button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-tab') === ui.tab); });
-    renderSheet(); renderToast();
+    renderSheet(); renderToast(); renderBadge();
     window.scrollTo(0, scroll);
   }
 
@@ -737,9 +761,10 @@
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
     if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});
     applyTheme(getTheme());
-    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') pull(false); });
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') { pull(false); checkVersion(); } });
     render();
     pull(false);
+    checkVersion();
     if (!S.onboarded) { ui.onb = { step: 0 }; renderOnb(); }
     window.__spese = { pull: pull, ingest: ingest, state: function () { return S; }, importText: importText, doQuick: doQuick, balances: balances, errs: errs };
   }

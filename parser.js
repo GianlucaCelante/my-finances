@@ -126,9 +126,9 @@
 
   function findAccounts(norm, accounts, settings) {
     var found = [];
-    function add(acc, pos) {
+    function add(acc, pos, card) {
       for (var i = 0; i < found.length; i++) if (found[i].acc.id === acc.id) return;
-      found.push({ acc: acc, pos: pos });
+      found.push({ acc: acc, pos: pos, card: !!card });
     }
     var pairs = [];
     accounts.forEach(function (a) {
@@ -140,17 +140,20 @@
     pairs.sort(function (x, y) { return y.k.length - x.k.length; });
     var work = norm;
     pairs.forEach(function (p) {
-      var m = new RegExp('(^|[^a-z0-9])' + escRe(p.k) + '(?![a-z0-9])').exec(work);
-      if (m) {
+      var re = new RegExp('(^|[^a-z0-9])' + escRe(p.k) + '(?![a-z0-9])', 'g'), m;
+      while ((m = re.exec(work)) !== null) {
         var start = m.index + m[1].length;
+        // "pagato il conto" è lo scontrino, non il conto in banca
+        if (p.k === 'conto' && /(^|\s)(il|un) $/.test(work.slice(0, start)) && !/(^|\s)con il $/.test(work.slice(0, start))) continue;
         add(p.a, start);
         work = work.slice(0, start) + new Array(p.k.length + 1).join('#') + work.slice(start + p.k.length);
+        break;
       }
     });
-    var cardWord = /(^|[^a-z0-9])(carta|bancomat|pos|apple pay|telefono)(?![a-z0-9])/.exec(norm);
+    var cardWord = /(^|[^a-z0-9])(carta|bancomat|pos|apple pay|(?:col|con il|con) telefono)(?![a-z0-9])/.exec(norm);
     if (cardWord) {
       var def = accounts.filter(function (a) { return a.id === settings.defaultAccount; })[0];
-      if (def) add(def, cardWord.index + cardWord[1].length);
+      if (def) add(def, cardWord.index + cardWord[1].length, true);
     }
     found.sort(function (a, b) { return a.pos - b.pos; });
     return found;
@@ -175,13 +178,17 @@
     var atm = accounts.filter(function (a) { return a.id === settings.atmAccount; })[0] || def;
     var cash = accounts.filter(function (a) { return a.type === 'cash'; })[0];
 
-    var isWithdraw = /(^|[^a-z0-9])(prelev|ritir)/.test(norm);
-    var isMove = /(^|[^a-z0-9])(versa|ricaric|trasfer|giroconto|gira|sposta|bonifico a)/.test(norm);
-    var isIn = /(^|[^a-z0-9])(stipendio|entrata|incasso|incassat|ricevut|rimbors|regalo ricevuto|accredit|paga |busta paga|guadagn|vendit)/.test(norm + ' ');
+    var isWithdraw = /(^|[^a-z0-9])(prelev|preliev|ritir)/.test(norm);
+    var isPhoneTopUp = /ricaric[a-z]* (del |il )?(telefon|cellulare|vodafone|iliad|tim(?![a-z])|wind|fastweb|kena)/.test(norm);
+    var isMove = !isPhoneTopUp && /(^|[^a-z0-9])(versa|ricaric|trasfer|giroconto|gira|sposta|bonifico a)/.test(norm);
+    var isIn = /(^|[^a-z0-9])(stipendio|entrat[aei]|entrato \d|incasso|incassat|ricevut|rimbors|regalo ricevuto|accredit|paga (?!(il|lo|la|le|gli|i|l) )|guadagn|vendit)/.test(norm + ' ');
+
+    var named = accs.filter(function (x) { return !x.card; });
+    var main = named[0] || accs[0];
 
     if (isWithdraw && cash) {
       res.type = 'xfer';
-      var src = accs.filter(function (x) { return x.acc.id !== cash.id; })[0];
+      var src = named.filter(function (x) { return x.acc.id !== cash.id; })[0];
       res.acc = (src ? src.acc : atm).id;
       res.to = cash.id;
     } else if (isMove && accs.length >= 1) {
@@ -196,6 +203,11 @@
           var after = accs.filter(function (x) { return x.pos >= pivot.index; });
           if (before.length && after.length) { res.acc = before[0].acc.id; res.to = after[0].acc.id; }
         }
+        var from = accs.filter(function (x) { return /(^|\s)(da|dal|dalla|dall)\s$/.test(norm.slice(0, x.pos)); })[0];
+        if (from) {
+          res.acc = from.acc.id;
+          res.to = accs.filter(function (x) { return x !== from; })[0].acc.id;
+        }
       } else {
         res.to = accs[0].acc.id;
         res.acc = (accs[0].acc.id === def.id ? atm : def).id;
@@ -206,10 +218,10 @@
       }
     } else if (isIn) {
       res.type = 'in';
-      res.acc = (accs[0] ? accs[0].acc : def).id;
+      res.acc = (main ? main.acc : def).id;
     } else {
       res.type = 'out';
-      res.acc = (accs[0] ? accs[0].acc : def).id;
+      res.acc = (main ? main.acc : def).id;
     }
 
     var list = res.type === 'in' ? cats.in : cats.out;

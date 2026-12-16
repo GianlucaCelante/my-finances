@@ -3,7 +3,7 @@
 Web app personale per registrare le spese, pensata per iPhone (aggiunta alla schermata Home).
 I dati restano nel telefono: questo repository contiene solo il codice dell'app.
 
-Versione attuale: 1.5
+Versione attuale: 1.6
 
 ## Come funziona
 
@@ -24,4 +24,4 @@ Versione attuale: 1.5
 
 ## Aggiornamenti
 
-La web app si aggiorna da sola all'apertura. Il numero di versione si vede in fondo ad Altro.
+La web app si aggiorna da sola all'apertura. Se resta aperta una versione vecchia, sulla scheda Altro compare una notifica con il pulsante per aggiornare. Il numero di versione si vede in fondo ad Altro.
